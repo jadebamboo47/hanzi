@@ -1,5 +1,5 @@
 // Offline support: keep the app and its fonts cached on the device.
-const VERSION = 'hanzi-v43';
+const VERSION = 'hanzi-v44';
 const AUDIO = 'hanzi-audio'; // kept across app updates
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
@@ -12,6 +12,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
+  // Die neue App unter /neu/ läuft ohne diesen Offline-Speicher.
+  if (new URL(req.url).pathname.includes('/neu/')) return;
   // The app page: try the network first (to get updates), fall back to the cached copy offline.
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(res => {
