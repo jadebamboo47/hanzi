@@ -4,7 +4,7 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Muster 1';
+const VERSION='Muster 2';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -76,8 +76,9 @@ function unlock(){ if(unlocked) return; unlocked=true; try{ if(!A.src){ A.src=SI
 const AW=new Set(window.AUD_W||[]), AS=new Set(window.AUD_S||[]);
 const BASE='../audio/';
 function wordFiles(zh){ const w=W[zh]||(WD[zh]?{num:WD[zh][2]}:null);
-  if([...zh].length>1&&AW.has(zh)) return [BASE+'w/'+encodeURIComponent(zh)+'.mp3'];
-  if(w&&w.num){ const syl=w.num.toLowerCase().split(/\s+/).map(x=>x.replace('u:','v').replace('ü','v')); if(syl.length&&syl.every(k=>AS.has(k))) return syl.map(k=>BASE+'s/'+k+'.mp3'); }
+  // Mehrsilbige Wörter nie aus einzelnen Silben zusammensetzen: nur die ganze Aufnahme, sonst die Sprachausgabe.
+  if([...zh].length>1) return AW.has(zh)?[BASE+'w/'+encodeURIComponent(zh)+'.mp3']:null;
+  if(w&&w.num){ const k=w.num.toLowerCase().trim().replace('u:','v').replace('ü','v'); if(AS.has(k)) return [BASE+'s/'+k+'.mp3']; }
   if(AW.has(zh)) return [BASE+'w/'+encodeURIComponent(zh)+'.mp3'];
   return null; }
 let zv=null; function zhVoice(){ if(zv) return zv; try{ const vs=speechSynthesis.getVoices().filter(v=>/^zh[-_]?(CN|Hans)?/i.test(v.lang)&&!/HK|TW|yue/i.test(v.lang)); zv=vs.find(v=>/Tingting|Ting-Ting|婷婷/i.test(v.name))||vs[0]||null; }catch(e){} return zv; }
@@ -406,6 +407,6 @@ document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{ VIEW=b.dataset.v; r
 $('rx').onclick=()=>{ if(!R) return; if(R.i>0&&R.i<R.items.length&&!confirm('Die Sitzung abbrechen? Der Fortschritt dieser Sitzung geht verloren.')) return; closeRun(); };
 $('me').onclick=()=>{ VIEW='buch'; BTAB='paket'; render(); };
 window.addEventListener('error',e=>{ try{ localStorage.setItem('hanzi2-err',String(e.message)+' @'+(e.filename||'').split('/').pop()+':'+e.lineno); }catch(x){} });
-window.__hz={ audio:A, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), pack:()=>PACK, importPack, render };
+window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), pack:()=>PACK, importPack, render };
 loadPack().then(render);
 })();
