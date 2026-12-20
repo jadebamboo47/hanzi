@@ -4,7 +4,7 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Muster 3';
+const VERSION='Buch 1 · Fassung 4';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -67,6 +67,9 @@ function dataBlob(u){ const m=/^data:([^;,]+)?(;base64)?,(.*)$/s.exec(u); if(!m)
 async function loadPacks(){ for(const u of UNITS){ try{ const p=await DB.get('packs',u.id); if(!p) continue; PACKS[u.id]=p; MEDIA[u.id]=MEDIA[u.id]||{};
     for(const path of p.mediaList||[]){ if(MEDIA[u.id][path]) continue; const b=await DB.get('media',u.id+'|'+path); if(b) MEDIA[u.id][path]=URL.createObjectURL(b); } }catch(e){} } }
 async function importPack(file){ const txt=await file.text(); let o; try{ o=JSON.parse(txt); }catch(e){ throw new Error('Die Datei ist kein gültiges Paket.'); }
+  if(o&&o.v===3&&Array.isArray(o.packs)){ let last=null, n=0; for(const p of o.packs){ if(UNITS.some(u=>u.id===p.id)){ last=await importOne(p); n++; } } if(!last) throw new Error('In dieser Datei ist kein passendes Paket.'); last.count=n; return last; }
+  return importOne(o); }
+async function importOne(o){
   if(!o||o.v!==3||!o.id||!Array.isArray(o.texts)) throw new Error('Das ist kein Paket für die neue App.');
   if(!UNITS.some(u=>u.id===o.id)) throw new Error('Zu diesem Paket gibt es in der App noch keine Einheit.');
   const media=o.media||{}, list=Object.keys(media);
@@ -402,7 +405,7 @@ function vBuch(){ const tabs=[['woerter','Wörter'],['grammatik','Satzmuster'],[
   else body=packCard()+`<div class="card"><b>Lernstand</b><p class="note">Der Lernstand liegt nur auf diesem Gerät.</p><button class="btn lite sm" id="reset">Lernstand zurücksetzen</button><p class="note" style="margin-top:14px">Version: ${VERSION}</p></div>`;
   return `<div class="page"><div><h1 class="h1">Nachschlagen</h1><p class="sub">Wörter, Satzmuster, Texte und Zeichen von Einheit ${U.n}.</p></div>${unitChips()}<div class="chips">${tabs.map(t=>`<button class="chip${BTAB===t[0]?' on':''}" data-bt="${t[0]}">${t[1]}</button>`).join('')}</div>${body}</div>`; }
 const packCard=()=>`<div class="card"><b>Deine Pakete</b><p class="note">Texte und Aufnahmen aus deinem Buch kommen aus privaten Paketen. Sie bleiben auf diesem Gerät und stehen nicht im Internet.</p>${UNITS.map(u=>{ const p=PACKS[u.id]; return `<div class="exr" style="cursor:default"><span class="chip${p?' on':''}">Einheit ${u.n}</span><span class="d">${p?(p.texts||[]).length+' Texte · '+(p.mediaList||[]).length+' Aufnahmen geladen':'noch nicht importiert'}</span></div>`; }).join('')}<div style="margin-top:12px"><button class="btn seal sm" id="imp2">Paket importieren</button></div></div>`;
-function pickPack(after){ const f=$('packFile'); f.value=''; f.onchange=async()=>{ const file=f.files[0]; if(!file) return; toast('Paket wird geladen …'); try{ const m=await importPack(file); const mu=UNITS.find(u=>u.id===m.id); toast('Paket für Einheit '+mu.n+' geladen: '+(m.texts||[]).length+' Texte.'); if(m.id===U.id&&after) after(); else if(!R){ if(m.id!==U.id&&VIEW!=='buch'){ U=mu; ST.unit=U.id; save(); } render(); } }catch(e){ toast(e&&e.message||'Das Paket konnte nicht geladen werden.'); } }; f.click(); }
+function pickPack(after){ const f=$('packFile'); f.value=''; f.onchange=async()=>{ const file=f.files[0]; if(!file) return; toast('Paket wird geladen …'); try{ const m=await importPack(file); const mu=UNITS.find(u=>u.id===m.id); toast(m.count>1?m.count+' Pakete geladen.':'Paket für Einheit '+mu.n+' geladen: '+(m.texts||[]).length+' Texte.'); if(pack()&&after) after(); else if(!R){ if(!(m.count>1)&&m.id!==U.id&&VIEW!=='buch'){ U=mu; ST.unit=U.id; save(); } render(); } }catch(e){ toast(e&&e.message||'Das Paket konnte nicht geladen werden.'); } }; f.click(); }
 function render(){ Snd.stop(); const v=$('view'); document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===VIEW));
   const n=wrongKeys().length+dueKeys().length; const d=$('ubDot'); d.hidden=!n; d.textContent=n>99?'99+':n;
   v.innerHTML=VIEW==='lernen'?vLernen():VIEW==='ueben'?vUeben():VIEW==='videos'?vVideos():vBuch(); v.scrollTop=0;
