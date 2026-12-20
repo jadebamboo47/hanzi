@@ -1,0 +1,92 @@
+// Einheit 2 (Buch 1): eigene Inhalte der App. Dialog, Lesetext und Buchaufnahmen kommen aus dem privaten Paket.
+window.UNITS.push({
+  id: 'ce1-e2', band: 1, n: 2, zh: '哪国人', title: 'Woher kommst du?', pages: 'Lehrbuch S. 28–38',
+  goal: 'Du kannst sagen, woher du kommst und wo du wohnst, und andere danach fragen.',
+  // Wort, Lektion, dazu Pinyin, Ziffern-Pinyin und Bedeutung, wenn das Wort in der allgemeinen Liste fehlt
+  words: [['早上',1],['人',1],['吗',1],['不',1],['中国',1],['日本',1],['英国',1],
+          ['住',1],['在',1],['哪里',1],['哪',1],['国',1],['北京',1],['伦敦',1],
+          ['他们',2],['电影',2],['明星',2],['但是',2],['美国',2],['青岛',2,'Qīngdǎo','qing1 dao3','Qingdao (Stadt)'],['香港',2],['法国',2],['德国',2],
+          ['奥地利',3,'Àodìlì','ao4 di4 li4','Österreich'],['瑞士',3,'Ruìshì','rui4 shi4','Schweiz'],['加拿大',3],['澳大利亚',3],['悉尼',3],['韩国',3],
+          ['墨西哥',3],['肯尼亚',3],['泰国',3],['埃及',3],['新加坡',3],['印度',3],['南非',3]],
+  gloss: {'早上':'Morgen, morgens','人':'Mensch, Person','吗':'Fragepartikel (ja oder nein?)','不':'nicht, nein','住':'wohnen','在':'in, an, bei','哪里':'wo','哪':'welcher, welche','国':'Land',
+          '北京':'Peking','他们':'sie (mehrere Personen)','明星':'Star','但是':'aber','美国':'USA','韩国':'Südkorea','英国':'Großbritannien','香港':'Hongkong','悉尼':'Sydney','伦敦':'London'},
+  extra: [['她','tā','sie'],['他','tā','er'],['柏林','Bólín','Berlin'],['也','yě','auch']],
+  chars: [['叫','jiào','heißen, rufen'],['吗','ma','Fragepartikel'],['早','zǎo','früh'],['明','míng','hell'],['国','guó','Land'],['人','rén','Mensch']],
+  patterns: {
+    p1: { title: 'Land + 人: woher jemand kommt', text: 'Häng 人 an ein Land oder eine Stadt, und du hast die Person, die von dort kommt. Eigene Wörter wie „Deutscher“ oder „Engländerin“ gibt es nicht, und 人 ist für Frauen und Männer gleich.',
+          ex: [['我是英国人。','Wǒ shì Yīngguórén.','Ich bin Brite.'],['她是北京人。','Tā shì Běijīngrén.','Sie ist aus Peking.'],['他是日本人。','Tā shì Rìběnrén.','Er ist Japaner.']] },
+    p2: { title: 'Ja-Nein-Fragen mit 吗', text: 'Häng 吗 an einen Aussagesatz, und er wird zur Frage. Die Wortstellung bleibt gleich. Geantwortet wird mit dem Verb: 是 für ja, 不是 für nein.',
+          ex: [['你是中国人吗？','Nǐ shì Zhōngguórén ma?','Bist du Chinese?'],['是，我是中国人。','Shì, wǒ shì Zhōngguórén.','Ja, ich bin Chinese.'],['不是，我是日本人。','Bú shì, wǒ shì Rìběnrén.','Nein, ich bin Japaner.']] },
+    p3: { title: 'Verneinen mit 不', text: '不 steht direkt vor dem Verb. Vor einem 4. Ton wird 不 selbst steigend gesprochen: bú shì, bú zhù.',
+          ex: [['我不是美国人。','Wǒ bú shì Měiguórén.','Ich bin kein Amerikaner.'],['他不住在伦敦。','Tā bú zhù zài Lúndūn.','Er wohnt nicht in London.'],['我不姓王。','Wǒ bú xìng Wáng.','Mein Familienname ist nicht Wang.']] },
+    p4: { title: '哪里 und 哪国: wo und woher', text: 'Das Fragewort steht dort, wo in der Antwort die Auskunft steht. 哪里 fragt nach dem Ort, 哪国人 nach dem Land, aus dem jemand kommt.',
+          ex: [['你住在哪里？','Nǐ zhù zài nǎli?','Wo wohnst du?'],['我住在柏林。','Wǒ zhù zài Bólín.','Ich wohne in Berlin.'],['你是哪国人？','Nǐ shì nǎ guó rén?','Aus welchem Land kommst du?']] },
+    p5: { title: '但是: aber', text: '但是 heißt „aber“ und steht am Anfang des zweiten Satzteils, wie im Deutschen.',
+          ex: [['我是德国人，但是我住在北京。','Wǒ shì Déguórén, dànshì wǒ zhù zài Běijīng.','Ich bin Deutscher, aber ich wohne in Peking.'],['她是电影明星，但是她不住在美国。','Tā shì diànyǐng míngxīng, dànshì tā bú zhù zài Měiguó.','Sie ist ein Filmstar, aber sie wohnt nicht in den USA.']] }
+  },
+  sents: [
+    ['s1',['我','是','英国','人'],'。','Wǒ shì Yīngguórén.','Ich bin Brite.',1],
+    ['s2',['你','是','日本','人','吗'],'？','Nǐ shì Rìběnrén ma?','Bist du Japaner?',1],
+    ['s3',['我','不','是','日本','人'],'。','Wǒ bú shì Rìběnrén.','Ich bin kein Japaner.',1],
+    ['s4',['我','住','在','北京'],'。','Wǒ zhù zài Běijīng.','Ich wohne in Peking.',1],
+    ['s5',['你','住','在','哪里'],'？','Nǐ zhù zài nǎli?','Wo wohnst du?',1],
+    ['s6',['你','是','哪','国','人'],'？','Nǐ shì nǎ guó rén?','Aus welchem Land kommst du?',1],
+    ['s7',['早上','好'],'！','Zǎoshang hǎo!','Guten Morgen!',1],
+    ['s8',['她','是','中国','人'],'。','Tā shì Zhōngguórén.','Sie ist Chinesin.',1],
+    ['s9',['我','不','住','在','伦敦'],'。','Wǒ bú zhù zài Lúndūn.','Ich wohne nicht in London.',1],
+    ['s10',['她','是','电影','明星'],'。','Tā shì diànyǐng míngxīng.','Sie ist ein Filmstar.',2],
+    ['s11',['但是','我','不','住','在','德国'],'。','Dànshì wǒ bú zhù zài Déguó.','Aber ich wohne nicht in Deutschland.',2],
+    ['s12',['他们','是','法国','人'],'。','Tāmen shì Fǎguórén.','Sie sind Franzosen.',2],
+    ['s13',['你','是','美国','人','吗'],'？','Nǐ shì Měiguórén ma?','Bist du Amerikaner?',2],
+    ['s14',['她','住','在','香港'],'。','Tā zhù zài Xiānggǎng.','Sie wohnt in Hongkong.',2],
+    ['s15',['他','是','青岛','人'],'。','Tā shì Qīngdǎorén.','Er ist aus Qingdao.',2],
+    ['s16',['我','是','德国','人'],'。','Wǒ shì Déguórén.','Ich bin Deutscher.',2],
+    ['s17',['我','是','奥地利','人'],'。','Wǒ shì Àodìlìrén.','Ich bin Österreicher.',3],
+    ['s18',['她','住','在','悉尼'],'。','Tā zhù zài Xīní.','Sie wohnt in Sydney.',3],
+    ['s19',['你','是','韩国','人','吗'],'？','Nǐ shì Hánguórén ma?','Bist du Koreaner?',3],
+    ['s20',['我','不','是','瑞士','人'],'。','Wǒ bú shì Ruìshìrén.','Ich bin kein Schweizer.',3],
+    ['s21',['他们','住','在','新加坡'],'。','Tāmen zhù zài Xīnjiāpō.','Sie wohnen in Singapur.',3],
+    ['s22',['她','是','泰国','人'],'。','Tā shì Tàiguórén.','Sie ist Thailänderin.',3]
+  ],
+  gaps: [
+    ['g1','你是日本人_？','Bist du Japaner?',['吗','不','在'],'吗 am Satzende macht aus dem Satz eine Ja-Nein-Frage.',1],
+    ['g2','我_是日本人。','Ich bin kein Japaner.',['不','吗','在'],'不 steht direkt vor dem Verb.',1],
+    ['g3','你住在_？','Wo wohnst du?',['哪里','吗','人'],'哪里 fragt nach dem Ort und steht an seiner Stelle.',1],
+    ['g4','你是_国人？','Aus welchem Land kommst du?',['哪','不','在'],'哪 heißt „welcher“; 哪国人 fragt nach der Herkunft.',1],
+    ['g5','我住_北京。','Ich wohne in Peking.',['在','是','吗'],'Der Ort steht nach 住在.',1],
+    ['g6','我是德国人，_我住在北京。','Ich bin Deutscher, aber ich wohne in Peking.',['但是','哪里','他们'],'但是 leitet den Gegensatz ein.',2],
+    ['g7','她_电影明星。','Sie ist ein Filmstar.',['是','住','在'],'是 sagt, wer oder was jemand ist.',2],
+    ['g8','我是瑞士_。','Ich bin Schweizer.',['人','国','吗'],'Land + 人 ergibt die Person aus diesem Land.',3]
+  ],
+  picks: [
+    ['c1','Wie fragst du: „Bist du Chinese?“',['你是中国人吗？','你吗是中国人？','你是吗中国人？'],'吗 steht immer am Satzende.',2],
+    ['c2','Wie sagst du: „Ich wohne nicht in London“?',['我不住在伦敦。','我住不在伦敦。','不我住在伦敦。'],'不 steht direkt vor dem Verb 住.',2],
+    ['c3','Jemand fragt 你是美国人吗？ Du bist Deutscher. Was antwortest du?',['不是，我是德国人。','是，我是德国人。','我住在德国吗？'],'Auf eine Frage mit 是 antwortest du mit 是 oder 不是.',2],
+    ['c4','Was bedeutet 北京人?',['Jemand aus Peking','Die Hauptstadt','Der Dialekt von Peking'],'Ort + 人 ist die Person, die von dort kommt.',1],
+    ['c5','Was will jemand mit 你是哪国人？ wissen?',['Aus welchem Land du kommst','Wo du gerade wohnst','Wie du heißt'],'哪国人 fragt nach der Herkunft.',1],
+    ['c6','Was will jemand mit 你住在哪里？ wissen?',['Wo du wohnst','Woher du kommst','Wie du heißt'],'住在 heißt „wohnen in“, 哪里 heißt „wo“.',1],
+    ['c7','Wie wird 不 vor einem 4. Ton gesprochen, zum Beispiel in 不是?',['Steigend: bú','Fallend: bù','Ohne Ton: bu'],'Zwei fallende Töne hintereinander wären mühsam, deshalb steigt 不 hier an.',2],
+    ['c8','Wie heißt „Österreicher“?',['奥地利人','奥地利国','人奥地利'],'Land + 人.',3]
+  ],
+  sessions: [
+    { id:'w1', les:1, kind:'words', title:'Wörter 1', sub:'人 · 吗 · 不 · 中国', icon:'word', words:['早上','人','吗','不','中国','日本','英国'], sents:['s7','s1'] },
+    { id:'w2', les:1, kind:'words', title:'Wörter 2', sub:'住 · 在 · 哪里', icon:'word', words:['住','在','哪里','哪','国','北京','伦敦'], sents:['s4','s5'] },
+    { id:'d1', les:1, kind:'text', title:'Dialog', sub:'Steve und Wang Yu', icon:'ear', text:'t1' },
+    { id:'d3', les:1, kind:'text', title:'Kurz gesagt', sub:'Vier Sätze für unterwegs', icon:'ear', text:'t3' },
+    { id:'p0', les:1, kind:'pattern', title:'Land und Leute', sub:'中国人 · Töne hören', icon:'tone', patterns:['p1'], tones:['人','不','住','在','哪','国'], sents:['s8','s6','s2'], gaps:['g4','g5'], picks:['c4','c5','c6'] },
+    { id:'w3', les:2, kind:'pattern', title:'Wörter 3', sub:'电影明星 · 但是', icon:'word', words:['他们','电影','明星','但是','美国','青岛','香港','法国','德国'], patterns:['p5'], sents:['s10','s12','s14','s15'], gaps:['g6','g7'] },
+    { id:'p1', les:2, kind:'pattern', title:'吗 und 不', sub:'Satzmuster', icon:'puzzle', patterns:['p2','p3'], sents:['s2','s3','s9','s13','s11'], gaps:['g1','g2'], picks:['c1','c2','c3','c7'] },
+    { id:'p2', les:2, kind:'pattern', title:'哪里 und 哪国', sub:'Satzmuster', icon:'puzzle', patterns:['p4'], sents:['s5','s6','s16','s4'], gaps:['g3','g4'], picks:['c5','c6'] },
+    { id:'d2', les:2, kind:'text', title:'Lesetext', sub:'Sechs Filmstars', icon:'ear', text:'t2' },
+    { id:'w4', les:3, kind:'words', title:'Länder 1', sub:'奥地利 · 瑞士 · 韩国', icon:'word', words:['奥地利','瑞士','加拿大','澳大利亚','悉尼','韩国'], sents:['s17','s18'] },
+    { id:'w5', les:3, kind:'words', title:'Länder 2', sub:'泰国 · 印度 · 新加坡', icon:'word', words:['墨西哥','肯尼亚','泰国','埃及','新加坡','印度','南非'], sents:['s21','s22'] },
+    { id:'wr', les:3, kind:'write', title:'Schreiben', sub:'叫 吗 早 明 国 人', icon:'pen', chars:['叫','吗','早','明','国','人'] },
+    { id:'ap', les:3, kind:'apply', title:'Anwenden', sub:'Mix und Video', icon:'play' },
+    { id:'ck', les:3, kind:'check', title:'Abschluss-Check', sub:'15 Aufgaben', icon:'star' }
+  ],
+  videos: [
+    { id:'1W7HgwPYhp4', title:'Straßeninterview: Was ist deine Lieblingsstadt in China?', src:'YouTube · Easy Mandarin', lvl:'A2–B1',
+      ph:[['你是哪国人？','Nǐ shì nǎ guó rén?','Aus welchem Land kommst du?'],['我是德国人。','Wǒ shì Déguórén.','Ich bin Deutscher.'],['北京','Běijīng','Peking'],['上海','Shànghǎi','Schanghai']] },
+    { id:'xyCqfa8ZZ6Q', title:'„你是哪儿人？“ – Woher kommst du?', src:'YouTube · Anfängerkurs', lvl:'A1', ph:[] }
+  ]
+});

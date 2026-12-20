@@ -4,23 +4,26 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Muster 2';
+const VERSION='Muster 3';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
 const PUN=/[，。！？、；：,.!?…“”"'‘’（）()\s]/g;
-const U=window.UNITS[0];
+const UNITS=window.UNITS; let U=UNITS[0];
 
 // ---------------------------------------------------------------- Wörter
 const WD={}; (window.WORDS||[]).forEach(w=>{ if(!WD[w[0]]) WD[w[0]]=w; });
-const W={};
-U.words.forEach(([zh,les])=>{ const w=WD[zh]; W[zh]={zh,py:w?w[1]:'',num:w?w[2]:'',de:(U.gloss&&U.gloss[zh])||(w?w[3]:''),les}; });
-U.extra.forEach(([zh,py,de])=>{ if(!W[zh]) W[zh]={zh,py,de,num:'',les:0,extra:true}; });
-const UW=U.words.map(x=>W[x[0]]);
-const SENT={}; U.sents.forEach(s=>{ SENT[s[0]]={id:s[0],tk:s[1],end:s[2],py:s[3],de:s[4],les:s[5],zh:s[6]||(s[1].join('')+s[2])}; });
-const GAP={}; U.gaps.forEach(g=>{ GAP[g[0]]={id:g[0],zh:g[1],de:g[2],opts:g[3],why:g[4],les:g[5]}; });
-const PICK={}; U.picks.forEach(c=>{ PICK[c[0]]={id:c[0],q:c[1],opts:c[2],why:c[3],les:c[4]}; });
-const CH=U.chars.map(c=>({zh:c[0],py:c[1],de:c[2]}));
+// W: alle Wörter aller Einheiten (zum Nachschlagen), WU: Wörter je Einheit, CHU/CHALL: Zeichen je Einheit und insgesamt
+const W={}, WU={}, SENT={}, GAP={}, PICK={}, CHU={}, CHALL=[];
+UNITS.forEach(u=>{
+  WU[u.id]=u.words.map(x=>{ const zh=x[0], w=WD[zh]; const o={zh,les:x[1],u:u.id,py:x[2]||(w?w[1]:''),num:x[3]||(w?w[2]:''),de:(u.gloss&&u.gloss[zh])||x[4]||(w?w[3]:'')}; if(!W[zh]||W[zh].extra) W[zh]=o; return o; });
+  (u.extra||[]).forEach(([zh,py,de])=>{ if(!W[zh]) W[zh]={zh,py,de,num:'',les:0,u:u.id,extra:true}; });
+  u.sents.forEach(x=>{ const id=u.id+'/'+x[0]; SENT[id]={id,u:u.id,tk:x[1],end:x[2],py:x[3],de:x[4],les:x[5],zh:x[6]||(x[1].join('')+x[2])}; });
+  u.gaps.forEach(g=>{ const id=u.id+'/'+g[0]; GAP[id]={id,u:u.id,zh:g[1],de:g[2],opts:g[3],why:g[4],les:g[5]}; });
+  u.picks.forEach(c=>{ const id=u.id+'/'+c[0]; PICK[id]={id,u:u.id,q:c[1],opts:c[2],why:c[3],les:c[4]}; });
+  CHU[u.id]=u.chars.map(c=>{ const o={zh:c[0],py:c[1],de:c[2]}; if(!CHALL.some(x=>x.zh===o.zh)) CHALL.push(o); return o; });
+});
+const UW=()=>WU[U.id];
 
 // ---------------------------------------------------------------- Töne und Pinyin
 const T1='āēīōūǖĀĒĪŌŪ',T2='áéíóúǘÁÉÍÓÚ',T3='ǎěǐǒǔǚǍĚǏǑǓ',T4='àèìòùǜÀÈÌÒÙ';
@@ -35,6 +38,11 @@ const KEY='hanzi2-v1';
 let ST={done:{},mem:{},xp:{},opt:{py:true,de:false,rate:1}};
 try{ const o=JSON.parse(localStorage.getItem(KEY)||'null'); if(o) ST=Object.assign(ST,o,{opt:Object.assign(ST.opt,o.opt||{})}); }catch(e){}
 const save=()=>{ try{ localStorage.setItem(KEY,JSON.stringify(ST)); }catch(e){} };
+// Lernstand der ersten Fassung (nur Einheit 1) auf Einheiten-Schlüssel umstellen
+if(!ST.v){ const pre='ce1-e1/'; const d={}; Object.keys(ST.done).forEach(k=>{ d[k.includes('/')?k:pre+k]=ST.done[k]; }); ST.done=d;
+  const m={}; Object.keys(ST.mem).forEach(k=>{ const x=/^([sgk]):([^/]+)$/.exec(k); m[x?x[1]+':'+pre+x[2]:k]=ST.mem[k]; }); ST.mem=m; ST.v=2; save(); }
+U=UNITS.find(u=>u.id===ST.unit)||UNITS[0];
+const sid=se=>se.review?se.id:U.id+'/'+se.id;
 const day=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const XPGOAL=40;
 const xpToday=()=>ST.xp[day()]||0;
@@ -54,24 +62,28 @@ const DB=(()=>{ let p=null;
     r.onupgradeneeded=()=>{ const d=r.result; d.createObjectStore('packs'); d.createObjectStore('media'); }; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }));
   const run=async(st,mode,fn)=>{ const d=await open(); return new Promise((res,rej)=>{ const t=d.transaction(st,mode); const rq=fn(t.objectStore(st)); t.oncomplete=()=>res(rq?rq.result:undefined); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); };
   return { get:(st,k)=>run(st,'readonly',s=>s.get(k)), put:(st,k,v)=>run(st,'readwrite',s=>s.put(v,k)), del:(st,k)=>run(st,'readwrite',s=>s.delete(k)), keys:st=>run(st,'readonly',s=>s.getAllKeys()) }; })();
-let PACK=null; const MEDIA={};
+const PACKS={}, MEDIA={};
 function dataBlob(u){ const m=/^data:([^;,]+)?(;base64)?,(.*)$/s.exec(u); if(!m) throw new Error('Eine Aufnahme im Paket ist beschädigt.'); const bin=m[2]?atob(m[3]):decodeURIComponent(m[3]); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) a[i]=bin.charCodeAt(i); return new Blob([a],{type:m[1]||'application/octet-stream'}); }
-async function loadPack(){ try{ PACK=await DB.get('packs',U.id)||null; if(PACK){ for(const path of PACK.mediaList||[]){ const b=await DB.get('media',U.id+'|'+path); if(b) MEDIA[path]=URL.createObjectURL(b); } } }catch(e){ PACK=null; } }
+async function loadPacks(){ for(const u of UNITS){ try{ const p=await DB.get('packs',u.id); if(!p) continue; PACKS[u.id]=p; MEDIA[u.id]=MEDIA[u.id]||{};
+    for(const path of p.mediaList||[]){ if(MEDIA[u.id][path]) continue; const b=await DB.get('media',u.id+'|'+path); if(b) MEDIA[u.id][path]=URL.createObjectURL(b); } }catch(e){} } }
 async function importPack(file){ const txt=await file.text(); let o; try{ o=JSON.parse(txt); }catch(e){ throw new Error('Die Datei ist kein gültiges Paket.'); }
   if(!o||o.v!==3||!o.id||!Array.isArray(o.texts)) throw new Error('Das ist kein Paket für die neue App.');
-  if(o.id!==U.id) throw new Error('Dieses Paket gehört zu einer anderen Einheit.');
+  if(!UNITS.some(u=>u.id===o.id)) throw new Error('Zu diesem Paket gibt es in der App noch keine Einheit.');
   const media=o.media||{}, list=Object.keys(media);
   for(const path of list){ await DB.put('media',o.id+'|'+path,dataBlob(media[path])); }
-  const meta=Object.assign({},o,{media:undefined,mediaList:list}); delete meta.media; await DB.put('packs',o.id,meta);
-  Object.keys(MEDIA).forEach(k=>{ try{ URL.revokeObjectURL(MEDIA[k]); }catch(e){} delete MEDIA[k]; }); await loadPack(); return meta; }
-const textOf=id=>PACK&&(PACK.texts||[]).find(t=>t.id===id)||null;
-const trackUrl=tr=>MEDIA['audio/'+tr+'.mp3']||null;
+  const meta=Object.assign({},o,{mediaList:list}); delete meta.media; await DB.put('packs',o.id,meta);
+  const old=MEDIA[o.id]||{}; Object.keys(old).forEach(k=>{ try{ URL.revokeObjectURL(old[k]); }catch(e){} }); MEDIA[o.id]={}; await loadPacks(); return meta; }
+const pack=()=>PACKS[U.id]||null;
+const textOf=id=>pack()&&(pack().texts||[]).find(t=>t.id===id)||null;
+const trackUrl=tr=>(MEDIA[U.id]||{})['audio/'+tr+'.mp3']||null;
 
 // ---------------------------------------------------------------- Ton: immer nur eine Quelle
 const A=new Audio(); A.preload='auto';
 let tok=0, raf=0, tmr=0, unlocked=false;
 const SILENT='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-function unlock(){ if(unlocked) return; unlocked=true; try{ if(!A.src){ A.src=SILENT; const p=A.play(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){} }
+function unlock(){ if(unlocked) return; unlocked=true; try{ if(!A.src){ A.src=SILENT; const p=A.play(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){}
+  // Sprachausgabe einmal bei der ersten Berührung anstoßen, damit sie später auch von selbst sprechen darf (iPad)
+  try{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; u.lang='zh-CN'; speechSynthesis.speak(u); }catch(e){} }
 ['touchend','pointerup','click'].forEach(ev=>document.addEventListener(ev,unlock,{capture:true,passive:true}));
 const AW=new Set(window.AUD_W||[]), AS=new Set(window.AUD_S||[]);
 const BASE='../audio/';
@@ -131,7 +143,7 @@ const wordSol=w=>`<span class="zh">${esc(w.zh)}</span> ${pyH(w.py)} · ${esc(w.d
 
 // ---------------------------------------------------------------- Aufgaben erzeugen
 const wk=w=>'w:'+w.zh;
-function others(w,field,n,pool){ const seen=new Set([w[field]]); const out=[]; for(const x of shuf(pool||UW)){ if(!x[field]||seen.has(x[field])||x.zh===w.zh) continue; seen.add(x[field]); out.push(x); if(out.length>=n) break; } return out; }
+function others(w,field,n,pool){ const seen=new Set([w[field]]); const out=[]; for(const x of shuf(pool||WU[w.u]||UW())){ if(!x[field]||seen.has(x[field])||x.zh===w.zh) continue; seen.add(x[field]); out.push(x); if(out.length>=n) break; } return out; }
 const I={
   teach:w=>({t:'teach',w}),
   meaning:w=>({t:'mc',kind:'Bedeutung',q:'Was bedeutet das Wort?',big:w.zh,play:{w:w.zh},after:{w:w.zh},keys:[wk(w)],sol:wordSol(w),
@@ -171,7 +183,8 @@ function textItems(tx){
   return it;
 }
 function genItems(se){
-  const ws=(se.words||[]).map(z=>W[z]), ss=(se.sents||[]).map(i=>SENT[i]), gs=(se.gaps||[]).map(i=>GAP[i]), cs=(se.picks||[]).map(i=>PICK[i]);
+  const P=U.id+'/', ws=(se.words||[]).map(z=>UW().find(w=>w.zh===z)||W[z]), ss=(se.sents||[]).map(i=>SENT[P+i]), gs=(se.gaps||[]).map(i=>GAP[P+i]), cs=(se.picks||[]).map(i=>PICK[P+i]);
+  const mine=o=>Object.values(o).filter(x=>x.u===U.id);
   let it=[];
   const teachBlock=list=>{ for(let i=0;i<list.length;i+=3){ const c=list.slice(i,i+3); c.forEach(w=>it.push(I.teach(w))); shuf(c).forEach(w=>it.push(I.meaning(w))); } };
   if(se.kind==='words'){
@@ -182,6 +195,7 @@ function genItems(se){
   } else if(se.kind==='pattern'){
     if(ws.length){ teachBlock(ws); if(ws.length>=4) it.push(I.pairs(shuf(ws).slice(0,5))); shuf(ws).forEach(w=>it.push(I.reverse(w))); }
     (se.patterns||[]).forEach(p=>it.push(I.tip(U.patterns[p])));
+    (se.tones||[]).forEach(z=>it.push(I.tone(W[z],0)));
     const rest=shuf(ss.map(I.build).concat(gs.map(I.gap)).concat(cs.map(I.pick))); it=it.concat(rest);
   } else if(se.kind==='mix'){
     const ph=(se.phrases||[]).map(z=>W[z]); teachBlock(ph);
@@ -190,15 +204,15 @@ function genItems(se){
   } else if(se.kind==='text'){
     const tx=textOf(se.text); it=tx?textItems(tx):[{t:'nopack'}];
   } else if(se.kind==='write'){
-    const cs2=(se.chars||[]).map(z=>CH.find(c=>c.zh===z)).filter(Boolean);
+    const cs2=(se.chars||[]).map(z=>CHU[U.id].find(c=>c.zh===z)).filter(Boolean);
     cs2.forEach(c=>it.push({t:'write',c,outline:true,keys:['c:'+c.zh]})); shuf(cs2).forEach(c=>it.push({t:'write',c,outline:false,keys:['c:'+c.zh]}));
   } else if(se.kind==='apply'){
-    const weak=shuf(UW).sort((a,b)=>((memOf(wk(a))||{s:0}).s)-((memOf(wk(b))||{s:0}).s)).slice(0,5);
-    it=shuf(weak.map(w=>Math.random()<.5?I.reverse(w):I.listen(w)).concat(shuf(Object.values(SENT)).slice(0,4).map(I.build)).concat(shuf(Object.values(GAP)).slice(0,2).map(I.gap)).concat(shuf(Object.values(PICK)).slice(0,2).map(I.pick)));
+    const weak=shuf(UW()).sort((a,b)=>((memOf(wk(a))||{s:0}).s)-((memOf(wk(b))||{s:0}).s)).slice(0,5);
+    it=shuf(weak.map(w=>Math.random()<.5?I.reverse(w):I.listen(w)).concat(shuf(mine(SENT)).slice(0,4).map(I.build)).concat(shuf(mine(GAP)).slice(0,2).map(I.gap)).concat(shuf(mine(PICK)).slice(0,2).map(I.pick)));
     const v=U.videos[0]; if(v) it.push({t:'vprep',v},{t:'vwatch',v},{t:'vrate',v});
   } else if(se.kind==='check'){
-    const w5=shuf(UW).slice(0,6);
-    it=shuf(w5.slice(0,2).map(I.meaning).concat(w5.slice(2,4).map(I.listen)).concat(w5.slice(4,6).map(I.reverse)).concat(shuf(Object.values(SENT)).slice(0,4).map(I.build)).concat(shuf(Object.values(GAP)).slice(0,3).map(I.gap)).concat(shuf(Object.values(PICK)).slice(0,2).map(I.pick)));
+    const w5=shuf(UW()).slice(0,6);
+    it=shuf(w5.slice(0,2).map(I.meaning).concat(w5.slice(2,4).map(I.listen)).concat(w5.slice(4,6).map(I.reverse)).concat(shuf(mine(SENT)).slice(0,4).map(I.build)).concat(shuf(mine(GAP)).slice(0,3).map(I.gap)).concat(shuf(mine(PICK)).slice(0,2).map(I.pick)));
   } else if(se.kind==='review'){
     it=se.items;
   }
@@ -210,13 +224,13 @@ function itemFromKey(k){ const [t,a]=[k.slice(0,k.indexOf(':')),k.slice(k.indexO
   if(t==='s'&&SENT[a]) return I.build(SENT[a]);
   if(t==='g'&&GAP[a]) return I.gap(GAP[a]);
   if(t==='k'&&PICK[a]) return I.pick(PICK[a]);
-  if(t==='c'&&CH.find(c=>c.zh===a)) return {t:'write',c:CH.find(c=>c.zh===a),outline:false,keys:[k]};
+  if(t==='c'&&CHALL.find(c=>c.zh===a)) return {t:'write',c:CHALL.find(c=>c.zh===a),outline:false,keys:[k]};
   return null; }
 function reviewSession(kind){ let keys;
   if(kind==='err') keys=wrongKeys(); else if(kind==='tone') keys=shuf(Object.keys(ST.mem).filter(k=>k.startsWith('w:')&&W[k.slice(2)]&&W[k.slice(2)].num&&[...k.slice(2)].length===1).map(k=>'t:'+k.slice(2)));
-  else if(kind==='write') keys=CH.map(c=>'c:'+c.zh).filter(k=>ST.mem[k]);
+  else if(kind==='write') keys=CHALL.map(c=>'c:'+c.zh).filter(k=>ST.mem[k]);
   else { const seen=Object.keys(ST.mem).filter(k=>!/^(q|l):/.test(k)); keys=wrongKeys().concat(dueKeys()).concat(shuf(seen).sort((a,b)=>ST.mem[a].s-ST.mem[b].s)); }
-  const out=[], used=new Set(); for(const k of keys){ if(used.has(k)) continue; used.add(k); const x=kind==='write'?{t:'write',c:CH.find(c=>'c:'+c.zh===k),outline:false,keys:[k]}:itemFromKey(k); if(x&&(x.t!=='write'||x.c)) out.push(x); if(out.length>=12) break; }
+  const out=[], used=new Set(); for(const k of keys){ if(used.has(k)) continue; used.add(k); const x=kind==='write'?{t:'write',c:CHALL.find(c=>'c:'+c.zh===k),outline:false,keys:[k]}:itemFromKey(k); if(x&&(x.t!=='write'||x.c)) out.push(x); if(out.length>=12) break; }
   return out.length?{id:'rv-'+kind,kind:'review',review:true,title:{mix:'Persönlicher Mix',err:'Meine Fehler',tone:'Töne',write:'Schreiben'}[kind],items:kind==='write'?out:shuf(out)}:null; }
 
 // ---------------------------------------------------------------- Sitzung
@@ -243,9 +257,9 @@ function showItem(){ Snd.stop(); if(hw){ try{ hw.cancelQuiz(); }catch(e){} hw=nu
   $('fb').hidden=true; $('foot').hidden=true; $('foot').innerHTML='';
   const st=$('stage'); st.scrollTop=0; st.innerHTML='<div class="wrap" id="wrap"></div>'; RI[it.t](it,$('wrap')); }
 function finish(){ Snd.stop(); const se=R.se, graded=R.ok+R.err, pct=graded?Math.round(100*R.ok/Math.max(1,R.ok+R.wrong.length)):100;
-  const secs=Math.round((Date.now()-R.t0)/1000), first=!ST.done[se.id];
+  const secs=Math.round((Date.now()-R.t0)/1000), first=!ST.done[sid(se)];
   const pass=!R.check||pct>=80;
-  if(!se.review&&pass){ ST.done[se.id]={t:Date.now(),p:pct}; }
+  if(!se.review&&pass){ ST.done[sid(se)]={t:Date.now(),p:pct}; }
   addXP(se.review?3:5); save();
   $('rbar').style.width='100%'; $('fb').hidden=true; $('combo').hidden=true;
   const neu=(se.words||[]).slice(0,8);
@@ -289,7 +303,7 @@ RI.pairs=(it,el)=>{ const L=shuf(it.ws), Rr=shuf(it.ws); let sel=null, left=it.w
   el.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ if(sel) match(sel,b.dataset.r); else toast('Tipp zuerst links ein Wort an.'); });
   it._auto=()=>{ it.ws.forEach(w=>{ if(left>0&&!el.querySelector(`[data-l="${w.zh}"]`).classList.contains('gone')) match(w.zh,w.zh); }); }; };
 RI.build=(it,el)=>{ const s=it.s, target=s.tk.join('');
-  const extra=shuf(UW.map(w=>w.zh).filter(z=>!s.tk.includes(z)&&!target.includes(z)&&[...z].length<=2)).slice(0,Math.min(3,Math.max(2,6-s.tk.length)));
+  const extra=shuf((WU[s.u]||UW()).map(w=>w.zh).filter(z=>!s.tk.includes(z)&&!target.includes(z)&&[...z].length<=2)).slice(0,Math.min(3,Math.max(2,6-s.tk.length)));
   const bank=shuf(s.tk.concat(extra)); const placed=[];
   el.innerHTML=head('Satz bauen',`„${esc(s.de)}“`)+`<div class="tray" id="tray"></div><div class="bank" id="bank">${bank.map((z,i)=>`<button class="tile" data-i="${i}">${esc(z)}</button>`).join('')}</div>`;
   const draw=()=>{ $('tray').innerHTML=placed.map((i,k)=>`<button class="tile" data-k="${k}">${esc(bank[i])}</button>`).join('')||'<span class="note">Tipp die Wörter in der richtigen Reihenfolge an.</span>';
@@ -351,14 +365,17 @@ RI.vrate=(it,el)=>{ el.innerHTML=head('Video · Verstehen','Wie viel hast du ver
 
 // ---------------------------------------------------------------- Seiten
 let VIEW='lernen', BTAB='woerter';
-const nextSession=()=>U.sessions.find(s=>!ST.done[s.id])||null;
-function vLernen(){ const nx=nextSession(), dn=U.sessions.filter(s=>ST.done[s.id]).length, tot=U.sessions.length;
+const unitChips=()=>`<div class="chips">${UNITS.map(u=>`<button class="chip${u.id===U.id?' on':''}" data-u="${u.id}">Buch ${u.band} · Einheit ${u.n}</button>`).join('')}</div>`;
+const isDone=s=>!!ST.done[U.id+'/'+s.id];
+const nextSession=()=>U.sessions.find(s=>!isDone(s))||null;
+function vLernen(){ const nx=nextSession(), dn=U.sessions.filter(isDone).length, tot=U.sessions.length;
   const xp=xpToday(), pc=Math.min(100,Math.round(100*xp/XPGOAL)), st=streak(), wr=wrongKeys().length, du=dueKeys().length;
-  const les=[1,2,3].map(n=>`<div class="les"><h3>Lektion ${n}</h3><div class="nodes">${U.sessions.filter(s=>s.les===n).map(s=>{ const done=!!ST.done[s.id], cur=nx&&nx.id===s.id; const miss=s.kind==='text'&&!textOf(s.text);
+  const les=[...new Set(U.sessions.map(s=>s.les))].map(n=>`<div class="les"><h3>Lektion ${n}</h3><div class="nodes">${U.sessions.filter(s=>s.les===n).map(s=>{ const done=isDone(s), cur=nx&&nx.id===s.id; const miss=s.kind==='text'&&!textOf(s.text);
       return `<button class="node ${done?'done':cur?'cur':'todo'}" data-s="${s.id}">${cur?'<span class="tag">WEITER</span>':''}<span class="ball">${done?IC.check:IC[s.icon]||IC.word}</span><span class="nt">${esc(s.title)}</span><span class="ns zh">${esc(s.sub)}</span>${miss?'<span class="miss">Paket fehlt</span>':''}</button>`; }).join('')}</div></div>`).join('');
   const wd=['Mo','Di','Mi','Do','Fr','Sa','So'], now=new Date(), mon=new Date(now); mon.setDate(now.getDate()-((now.getDay()+6)%7));
   const week=wd.map((n,i)=>{ const d=new Date(mon); d.setDate(mon.getDate()+i); return `<div><i class="${ST.xp[day(d)]?'on':''}"></i>${n}</div>`; }).join('');
   return `<div class="home"><div class="mainc">
+    ${unitChips()}
     <div class="hero"><div class="b1"></div><div class="b2"></div><div class="ghost">${esc(U.zh)}</div><div class="ey">Buch ${U.band} · Einheit ${U.n}</div><div class="tt">${esc(U.title)}</div><div class="goal">${esc(U.goal)}</div>
       <div class="row"><div class="bar"><i style="width:${Math.round(100*dn/tot)}%"></i></div><span style="font-weight:700;font-size:14px">${dn} von ${tot} Knoten · je ca. 10 Min.</span><button class="go" id="goNext">${nx?(dn?'Weiterlernen':'Los geht’s'):'Alles geschafft'}</button></div></div>
     <div class="card path">${les}</div></div>
@@ -369,44 +386,45 @@ function vLernen(){ const nx=nextSession(), dn=U.sessions.filter(s=>ST.done[s.id
         <button class="fy" style="background:#FFF1EC" data-rv="err"><span class="ic" style="background:var(--coral)">错</span><span><b>Meine Fehler</b><span>${wr?wr+' offen':'keine offen'}</span></span></button>
         <button class="fy" style="background:#E8FAF2" data-rv="mix"><span class="ic" style="background:var(--jade)">复</span><span><b>Wiederholen</b><span>${du?du+' fällig':'nichts fällig'}</span></span></button>
       </div></div></div>`; }
-function vUeben(){ const seen=Object.keys(ST.mem).length, wr=wrongKeys().length, du=dueKeys().length, cw=CH.filter(c=>ST.mem['c:'+c.zh]).length;
+function vUeben(){ const seen=Object.keys(ST.mem).length, wr=wrongKeys().length, du=dueKeys().length, cw=CHALL.filter(c=>ST.mem['c:'+c.zh]).length;
   const tile=(k,bg,ch,t,s,on)=>`<button class="tile2${on?'':' off'}" data-rv="${k}"><span class="ic" style="background:${bg}">${ch}</span><span><b>${t}</b><span>${s}</span></span></button>`;
   return `<div class="page"><div><h1 class="h1">Üben</h1><p class="sub">Alles aus deinen Fehlern und dem, was wieder fällig ist. Ein Lernstand für Wörter, Sätze und Zeichen.</p></div>
     <div class="mixc"><div style="flex:1;min-width:220px"><div style="font-size:13px;font-weight:800;letter-spacing:.12em;opacity:.8">PERSÖNLICHER MIX</div><div style="font-size:26px;font-weight:800;margin-top:4px">Bis zu 12 Aufgaben, das Schwächste zuerst</div><div style="opacity:.85;font-weight:600;margin-top:4px">${seen?`${wr} Fehler offen · ${du} fällig`:'Lern zuerst den ersten Knoten, dann füllt sich dein Mix.'}</div></div><button class="btn" style="background:#fff;color:var(--ink)" data-rv="mix"${seen?'':' disabled'}>Starten</button></div>
     <div class="grid2">${tile('err','var(--coral)','错','Meine Fehler',wr?wr+' offen':'keine offen',wr>0)}${tile('tone','var(--amber)','调','Töne','Töne der gelernten Wörter',seen>0)}${tile('write','var(--jade)','写','Schreiben',cw?cw+' Zeichen gelernt':'noch keine Zeichen gelernt',cw>0)}</div></div>`; }
-function vVideos(){ return `<div class="page"><div><h1 class="h1">Videos aus dem echten Leben</h1><p class="sub">Passend zu Einheit ${U.n}. Keine Kindervideos.</p></div>
+function vVideos(){ return `<div class="page"><div><h1 class="h1">Videos aus dem echten Leben</h1><p class="sub">Passend zu Einheit ${U.n}. Keine Kindervideos.</p></div>${unitChips()}
   ${U.videos.map((v,i)=>`<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><span class="chip">${esc(v.lvl)}</span><b style="font-size:17px;flex:1;min-width:200px">${esc(v.title)}</b><button class="btn sm seal" data-v="${i}">Ansehen</button></div><div id="vb${i}"></div>${v.ph.length?`<div class="tip" style="box-shadow:none;padding:0">${phrasesHTML(v)}</div>`:''}</div>`).join('')}</div>`; }
 function vBuch(){ const tabs=[['woerter','Wörter'],['grammatik','Satzmuster'],['texte','Texte'],['zeichen','Zeichen'],['paket','Paket']];
   let body='';
-  if(BTAB==='woerter') body=[1,2,3].map(n=>`<div class="card"><div class="kind" style="margin-bottom:6px">Lektion ${n}</div><table class="wl">${UW.filter(w=>w.les===n).map(w=>{ const m=memOf(wk(w)), s=m?m.s:0; return `<tr data-w="${esc(w.zh)}"><td class="z">${esc(w.zh)}</td><td class="p">${pyH(w.py)}</td><td>${esc(w.de)}</td><td><span class="lv">${[1,2,3,4,5].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</span></td></tr>`; }).join('')}</table></div>`).join('');
+  if(BTAB==='woerter') body=[...new Set(UW().map(w=>w.les))].map(n=>`<div class="card"><div class="kind" style="margin-bottom:6px">Lektion ${n}</div><table class="wl">${UW().filter(w=>w.les===n).map(w=>{ const m=memOf(wk(w)), s=m?m.s:0; return `<tr data-w="${esc(w.zh)}"><td class="z">${esc(w.zh)}</td><td class="p">${pyH(w.py)}</td><td>${esc(w.de)}</td><td><span class="lv">${[1,2,3,4,5].map(i=>`<i class="${i<=s?'on':''}"></i>`).join('')}</span></td></tr>`; }).join('')}</table></div>`).join('');
   else if(BTAB==='grammatik') body=Object.values(U.patterns).map((p,pi)=>`<div class="tip"><div class="kind">Satzmuster</div><h3 style="margin:2px 0 8px;font-size:20px">${esc(p.title)}</h3><p style="margin:0 0 10px">${esc(p.text)}</p>${p.ex.map((e,i)=>`<button class="exr" data-x="${pi}:${i}"><span class="spk sm" style="pointer-events:none">${SPK}</span><span><span class="z">${esc(e[0])}</span><br><span class="p">${pyH(e[1])}</span><br><span class="d">${esc(e[2])}</span></span></button>`).join('')}</div>`).join('');
-  else if(BTAB==='texte') body=PACK?(PACK.texts||[]).map((t,i)=>`<div class="card" data-tx="${i}"><div class="kind">Lektion ${t.les} · ${esc(t.page||'')}</div><h3 style="margin:2px 0 12px;font-size:20px">${esc(t.title)}</h3>${readerHTML(t)}</div>`).join(''):packCard();
-  else if(BTAB==='zeichen') body=`<div class="card"><div class="note" style="margin-bottom:12px">Tipp ein Zeichen an, um es zu schreiben.</div><div class="cgrid">${CH.map(c=>`<button class="cbox" data-c="${esc(c.zh)}"><b>${esc(c.zh)}</b><span>${pyH(c.py)} · ${esc(c.de)}</span></button>`).join('')}</div></div>`;
+  else if(BTAB==='texte') body=pack()?(pack().texts||[]).map((t,i)=>`<div class="card" data-tx="${i}"><div class="kind">Lektion ${t.les} · ${esc(t.page||'')}</div><h3 style="margin:2px 0 12px;font-size:20px">${esc(t.title)}</h3>${readerHTML(t)}</div>`).join(''):packCard();
+  else if(BTAB==='zeichen') body=`<div class="card"><div class="note" style="margin-bottom:12px">Tipp ein Zeichen an, um es zu schreiben.</div><div class="cgrid">${CHU[U.id].map(c=>`<button class="cbox" data-c="${esc(c.zh)}"><b>${esc(c.zh)}</b><span>${pyH(c.py)} · ${esc(c.de)}</span></button>`).join('')}</div></div>`;
   else body=packCard()+`<div class="card"><b>Lernstand</b><p class="note">Der Lernstand liegt nur auf diesem Gerät.</p><button class="btn lite sm" id="reset">Lernstand zurücksetzen</button><p class="note" style="margin-top:14px">Version: ${VERSION}</p></div>`;
-  return `<div class="page"><div><h1 class="h1">Nachschlagen</h1><p class="sub">Wörter, Satzmuster, Texte und Zeichen von Einheit ${U.n}.</p></div><div class="chips">${tabs.map(t=>`<button class="chip${BTAB===t[0]?' on':''}" data-bt="${t[0]}">${t[1]}</button>`).join('')}</div>${body}</div>`; }
-const packCard=()=>`<div class="card"><b>${PACK?'Dein Paket ist geladen':'Dein Paket fehlt noch'}</b><p class="note">${PACK?esc(PACK.title||'')+' · '+(PACK.texts||[]).length+' Texte · '+(PACK.mediaList||[]).length+' Aufnahmen. Es liegt nur auf diesem Gerät.':'Die Texte und Aufnahmen aus deinem Buch kommen aus einem privaten Paket. Es bleibt auf diesem Gerät und steht nicht im Internet.'}</p><button class="btn seal sm" id="imp2">${PACK?'Paket neu importieren':'Paket importieren'}</button></div>`;
-function pickPack(after){ const f=$('packFile'); f.value=''; f.onchange=async()=>{ const file=f.files[0]; if(!file) return; toast('Paket wird geladen …'); try{ const m=await importPack(file); toast('Paket geladen: '+(m.texts||[]).length+' Texte.'); if(after) after(); else render(); }catch(e){ toast(e&&e.message||'Das Paket konnte nicht geladen werden.'); } }; f.click(); }
+  return `<div class="page"><div><h1 class="h1">Nachschlagen</h1><p class="sub">Wörter, Satzmuster, Texte und Zeichen von Einheit ${U.n}.</p></div>${unitChips()}<div class="chips">${tabs.map(t=>`<button class="chip${BTAB===t[0]?' on':''}" data-bt="${t[0]}">${t[1]}</button>`).join('')}</div>${body}</div>`; }
+const packCard=()=>`<div class="card"><b>Deine Pakete</b><p class="note">Texte und Aufnahmen aus deinem Buch kommen aus privaten Paketen. Sie bleiben auf diesem Gerät und stehen nicht im Internet.</p>${UNITS.map(u=>{ const p=PACKS[u.id]; return `<div class="exr" style="cursor:default"><span class="chip${p?' on':''}">Einheit ${u.n}</span><span class="d">${p?(p.texts||[]).length+' Texte · '+(p.mediaList||[]).length+' Aufnahmen geladen':'noch nicht importiert'}</span></div>`; }).join('')}<div style="margin-top:12px"><button class="btn seal sm" id="imp2">Paket importieren</button></div></div>`;
+function pickPack(after){ const f=$('packFile'); f.value=''; f.onchange=async()=>{ const file=f.files[0]; if(!file) return; toast('Paket wird geladen …'); try{ const m=await importPack(file); const mu=UNITS.find(u=>u.id===m.id); toast('Paket für Einheit '+mu.n+' geladen: '+(m.texts||[]).length+' Texte.'); if(m.id===U.id&&after) after(); else if(!R){ if(m.id!==U.id&&VIEW!=='buch'){ U=mu; ST.unit=U.id; save(); } render(); } }catch(e){ toast(e&&e.message||'Das Paket konnte nicht geladen werden.'); } }; f.click(); }
 function render(){ Snd.stop(); const v=$('view'); document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===VIEW));
   const n=wrongKeys().length+dueKeys().length; const d=$('ubDot'); d.hidden=!n; d.textContent=n>99?'99+':n;
   v.innerHTML=VIEW==='lernen'?vLernen():VIEW==='ueben'?vUeben():VIEW==='videos'?vVideos():vBuch(); v.scrollTop=0;
   if($('goNext')) $('goNext').onclick=()=>{ const s=nextSession(); if(s) startSession(s); };
+  v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{ U=UNITS.find(u=>u.id===b.dataset.u)||U; ST.unit=U.id; save(); render(); });
   v.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>startSession(U.sessions.find(s=>s.id===b.dataset.s)));
   v.querySelectorAll('[data-rv]').forEach(b=>b.onclick=()=>{ const s=reviewSession(b.dataset.rv); if(s) startSession(s); else toast(b.dataset.rv==='err'?'Keine offenen Fehler. 很好！':'Dafür gibt es noch nichts zu üben.'); });
   v.querySelectorAll('[data-bt]').forEach(b=>b.onclick=()=>{ BTAB=b.dataset.bt; render(); });
   v.querySelectorAll('[data-w]').forEach(r=>r.onclick=()=>Snd.word(r.dataset.w));
   v.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{ const [pi,i]=b.dataset.x.split(':').map(Number); Snd.say(Object.values(U.patterns)[pi].ex[i][0],b.querySelector('.spk')); });
-  v.querySelectorAll('[data-tx]').forEach(c=>readerBind(c,PACK.texts[+c.dataset.tx]));
-  v.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>startSession({id:'one',kind:'review',review:true,title:'Schreiben',items:[{t:'write',c:CH.find(c=>c.zh===b.dataset.c),outline:true,keys:['c:'+b.dataset.c]}]}));
+  v.querySelectorAll('[data-tx]').forEach(c=>readerBind(c,pack().texts[+c.dataset.tx]));
+  v.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>startSession({id:'one',kind:'review',review:true,title:'Schreiben',items:[{t:'write',c:CHALL.find(c=>c.zh===b.dataset.c),outline:true,keys:['c:'+b.dataset.c]}]}));
   v.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.v; $('vb'+i).innerHTML=videoHTML(U.videos[i])+'<div style="height:12px"></div>'; b.hidden=true; });
   v.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{ const card=b.closest('.card'), vi=[...v.querySelectorAll('.card')].indexOf(card); const vv=U.videos[vi]; if(vv) Snd.say(vv.ph[+b.dataset.e][0],b.querySelector('.spk')); });
   if($('imp2')) $('imp2').onclick=()=>pickPack();
-  if($('reset')) $('reset').onclick=()=>{ if(confirm('Wirklich den ganzen Lernstand löschen? Das lässt sich nicht rückgängig machen.')){ ST={done:{},mem:{},xp:{},opt:ST.opt}; save(); render(); toast('Lernstand zurückgesetzt.'); } }; }
+  if($('reset')) $('reset').onclick=()=>{ if(confirm('Wirklich den ganzen Lernstand löschen? Das lässt sich nicht rückgängig machen.')){ ST={done:{},mem:{},xp:{},opt:ST.opt,v:2,unit:U.id}; save(); render(); toast('Lernstand zurückgesetzt.'); } }; }
 
 // ---------------------------------------------------------------- Start
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{ VIEW=b.dataset.v; render(); });
 $('rx').onclick=()=>{ if(!R) return; if(R.i>0&&R.i<R.items.length&&!confirm('Die Sitzung abbrechen? Der Fortschritt dieser Sitzung geht verloren.')) return; closeRun(); };
 $('me').onclick=()=>{ VIEW='buch'; BTAB='paket'; render(); };
 window.addEventListener('error',e=>{ try{ localStorage.setItem('hanzi2-err',String(e.message)+' @'+(e.filename||'').split('/').pop()+':'+e.lineno); }catch(x){} });
-window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), pack:()=>PACK, importPack, render };
-loadPack().then(render);
+window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), unit:id=>{ U=UNITS.find(u=>u.id===id)||U; ST.unit=U.id; save(); render(); }, cur_unit:()=>U.id, pack, importPack, render };
+loadPacks().then(render);
 })();
