@@ -5,7 +5,7 @@ R = Path(__file__).parent
 rd = lambda p: (R / p).read_text(encoding='utf-8')
 s = rd('neu-src/index.tpl.html')
 parts = {'/*CSS*/': rd('neu-src/app.css'), '/*LIB*/': rd('src/hanzi-writer.min.js'), '/*DATA*/': rd('src/data.js'),
-         '/*AUDIO*/': rd('src/audio.js'), '/*UNIT*/': rd('neu-src/unit1.js') + '\n' + rd('neu-src/unit2.js') + '\n' + rd('neu-src/units_gen.js'), '/*APP*/': rd('neu-src/app.js')}
+         '/*AUDIO*/': rd('src/audio.js'), '/*UNIT*/': rd('neu-src/unit1.js') + '\n' + rd('neu-src/unit2.js') + '\n' + rd('neu-src/units_gen.js'), '/*APP*/': rd('neu-src/app.js').replace('/*TRAIN*/', rd('neu-src/train.js'))}
 for k, v in parts.items():
     assert s.count(k) == 1, k
     s = s.replace(k, v.replace('</script', '<\\/script') if k != '/*CSS*/' else v)

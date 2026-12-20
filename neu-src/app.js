@@ -4,7 +4,7 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Buch 1 · Fassung 4';
+const VERSION='Buch 1 · Fassung 5';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -78,7 +78,7 @@ async function importOne(o){
   const old=MEDIA[o.id]||{}; Object.keys(old).forEach(k=>{ try{ URL.revokeObjectURL(old[k]); }catch(e){} }); MEDIA[o.id]={}; await loadPacks(); return meta; }
 const pack=()=>PACKS[U.id]||null;
 const textOf=id=>pack()&&(pack().texts||[]).find(t=>t.id===id)||null;
-const trackUrl=tr=>(MEDIA[U.id]||{})['audio/'+tr+'.mp3']||null;
+const trackUrl=tr=>{ const s=String(tr), i=s.indexOf('|'); return i<0?((MEDIA[U.id]||{})['audio/'+s+'.mp3']||null):((MEDIA[s.slice(0,i)]||{})['audio/'+s.slice(i+1)+'.mp3']||null); };
 
 // ---------------------------------------------------------------- Ton: immer nur eine Quelle
 const A=new Audio(); A.preload='auto';
@@ -169,20 +169,28 @@ const I={
   tip:p=>({t:'tip',p})
 };
 const lineZh=l=>l.tk.map(t=>t[0]).join('');
+// Zeilen ohne Schnittpunkte (Tabellen, Kurznachrichten): ganze Aufnahme zum Hören, einzelne Zeile mit der Gerätestimme
+const lineSay=l=>l.tk.filter(t=>t.length>1||/[\u4e00-\u9fff0-9]/.test(t[0])).map(t=>t[0]).join('');
+const linePlay=(tx,l)=>l.t?{seg:[tx.track,l.t[0],l.t[1]]}:{s:lineSay(l)};
+function playLineOf(tx,l,el,done,rate){ if(l.t) Snd.seg(tx.track,l.t[0],l.t[1],el,done,rate); else Snd.say(lineSay(l),el,()=>done&&done(true)); }
+function playWhole(tx,el,done){ const ls=tx.lines; if(ls[0].t) return Snd.seg(tx.track,ls[0].t[0],ls[ls.length-1].t[1],el,done,1);
+  if(tx.track&&trackUrl(tx.track)) return Snd.seg(tx.track,(tx.span||[0])[0],(tx.span||[0,3600])[1],el,done,1);
+  let i=0; const nx=()=>{ if(i>=ls.length){ done&&done(true); return; } Snd.say(lineSay(ls[i++]),el,()=>Snd.later(350,nx)); }; nx(); }
+const wholePlay=tx=>tx.lines[0].t?{seg:[tx.track,tx.lines[0].t[0],tx.lines[tx.lines.length-1].t[1]],label:'Nochmal hören'}:(tx.track?{seg:[tx.track,(tx.span||[0])[0],(tx.span||[0,3600])[1]],label:'Nochmal hören'}:null);
 function textItems(tx){
   const ls=tx.lines, it=[];
   it.push({t:'hear',tx});
   (tx.qs||[]).forEach((q,qi)=>it.push({t:'mc',kind:'Verstehen',q:esc(q.q),why:q.why,sol:esc(q.o[q.a]),
-    play:{seg:[tx.track,ls[0].t[0],ls[ls.length-1].t[1]],label:'Nochmal hören'},opts:shuf(q.o.map((o,i)=>({h:esc(o),ok:i===q.a})))}));
+    play:wholePlay(tx),opts:shuf(q.o.map((o,i)=>({h:esc(o),ok:i===q.a})))}));
   it.push({t:'reader',tx});
   const uniq=ls.filter((l,i)=>ls.findIndex(x=>lineZh(x)===lineZh(l))===i);
   shuf(uniq).slice(0,Math.min(4,uniq.length)).forEach(l=>{ const o=[l].concat(shuf(uniq.filter(x=>x!==l)).slice(0,2));
-    it.push({t:'mc',kind:'Hören',q:'Welche Zeile hörst du?',play:{seg:[tx.track,l.t[0],l.t[1]],auto:true,big:true},zrow:true,
+    it.push({t:'mc',kind:'Hören',q:'Welche Zeile hörst du?',play:Object.assign({auto:true,big:true},linePlay(tx,l)),zrow:true,
       sol:`<span class="zh">${esc(lineZh(l))}</span>`,why:l.de,opts:shuf(o.map(x=>({h:`<span class="zh" style="font-size:24px">${esc(lineZh(x))}</span>`,ok:x===l})))}); });
   shuf(uniq).slice(0,Math.min(4,uniq.length)).forEach(l=>{ const o=[l].concat(shuf(uniq.filter(x=>x!==l&&x.de!==l.de)).slice(0,2));
-    it.push({t:'mc',kind:'Verstehen',q:'Was bedeutet die Zeile?',mid:lineZh(l),play:{seg:[tx.track,l.t[0],l.t[1]]},
+    it.push({t:'mc',kind:'Verstehen',q:'Was bedeutet die Zeile?',mid:lineZh(l),play:linePlay(tx,l),
       sol:esc(l.de),opts:shuf(o.map(x=>({h:esc(x.de),ok:x===l})))}); });
-  ls.forEach((l,i)=>it.push({t:'shadow',tx,i}));
+  ls.forEach((l,i)=>{ if([...lineZh(l)].length<=30) it.push({t:'shadow',tx,i}); });
   return it;
 }
 function genItems(se){
@@ -325,14 +333,14 @@ RI.nopack=(it,el)=>{ el.innerHTML=head('Dein Paket fehlt','Für diesen Schritt b
   $('imp').onclick=()=>pickPack(()=>{ R.items=genItems(R.se); R.i=0; showItem(); }); api.cont('Zurück zum Pfad',closeRun); it._auto=()=>closeRun(); };
 RI.hear=(it,el)=>{ const tx=it.tx, ls=tx.lines; let n=0;
   el.innerHTML=head('Erst hören',esc(tx.title))+`<div class="show"><div class="de" style="max-width:520px">Hör zu, ohne mitzulesen. Worum geht es? Wer spricht? Du kannst die Aufnahme so oft starten, wie du möchtest.</div><div style="margin-top:14px">${playBtn({},true)}</div><div class="note" id="hn">${esc(tx.sub||'')}</div></div>`;
-  const play=()=>Snd.seg(tx.track,ls[0].t[0],ls[ls.length-1].t[1],$('pb'),ok=>{ if(ok){ n++; $('hn').textContent=n===1?'Einmal gehört. Hör ruhig ein zweites Mal.':n+'-mal gehört.'; } },1);
+  const play=()=>playWhole(tx,$('pb'),ok=>{ if(ok){ n++; $('hn').textContent=n===1?'Einmal gehört. Hör ruhig ein zweites Mal.':n+'-mal gehört.'; } });
   $('pb').onclick=play; api.cont('Gehört, weiter'); it._auto=()=>next(); };
 // Text lesen: jedes Wort antippbar, Zeile für Zeile mit der Buchaufnahme
 function readerHTML(tx){ return `<div class="rd-bar chips"><button class="chip" data-a="all">▶︎ Alles abspielen</button><button class="chip${ST.opt.py?' on':''}" data-a="py">Pinyin</button><button class="chip${ST.opt.de?' on':''}" data-a="de">Deutsch</button><button class="chip${ST.opt.rate!==1?' on':''}" data-a="rate">Tempo ${String(ST.opt.rate).replace('.',',')}×</button></div>
   <div class="rd${ST.opt.py?'':' nopy'}${ST.opt.de?'':' node-hide'}" style="display:flex;flex-direction:column;gap:10px">${tx.lines.map((l,i)=>`<div class="rl" data-i="${i}"><button class="pl" data-p="${i}" aria-label="Zeile anhören">${PLAY}</button><div class="sp">${esc(l.sp||'')}<small>${esc(l.spd||'')}</small></div><div class="tx"><div class="tks">${l.tk.map((t,j)=>t.length>1||/[\u4e00-\u9fff]/.test(t[0])?`<span class="tk w" data-j="${j}"><i>${pyH(t[1]||'')}</i><b>${esc(t[0])}</b></span>`:/[A-Za-z]/.test(t[0])?`<span class="tk lat"><i></i><b>${esc(t[0])}</b></span>`:`<span class="tk"><i></i><b>${esc(t[0])}</b></span>`).join('')}</div><div class="de">${esc(l.de)}</div><div class="wc"></div></div></div>`).join('')}</div>`; }
 function readerBind(el,tx){ const rd=el.querySelector('.rd'); let all=false;
   const line=i=>el.querySelector(`.rl[data-i="${i}"]`);
-  const playLine=(i,chain)=>{ const l=tx.lines[i]; Snd.seg(tx.track,l.t[0],l.t[1],line(i),ok=>{ if(chain&&ok&&all){ if(i+1<tx.lines.length) Snd.later(450,()=>{ try{ line(i+1).scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(e){} playLine(i+1,true); }); else setAll(false); } else if(chain) setAll(false); }); };
+  const playLine=(i,chain)=>{ const l=tx.lines[i]; playLineOf(tx,l,line(i),ok=>{ if(chain&&ok&&all){ if(i+1<tx.lines.length) Snd.later(450,()=>{ try{ line(i+1).scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(e){} playLine(i+1,true); }); else setAll(false); } else if(chain) setAll(false); }); };
   const setAll=on=>{ all=on; const b=el.querySelector('[data-a="all"]'); b.textContent=on?'❚❚ Stopp':'▶︎ Alles abspielen'; b.classList.toggle('on',on); };
   el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{ setAll(false); playLine(+b.dataset.p,false); });
   el.querySelector('[data-a="all"]').onclick=()=>{ if(all){ Snd.stop(); setAll(false); } else { setAll(true); playLine(0,true); } };
@@ -342,10 +350,10 @@ function readerBind(el,tx){ const rd=el.querySelector('.rd'); let all=false;
   el.querySelectorAll('.tk.w').forEach(s=>s.onclick=()=>{ const rl=s.closest('.rl'), l=tx.lines[+rl.dataset.i], t=l.tk[+s.dataset.j]; const was=s.classList.contains('sel');
     el.querySelectorAll('.tk.sel').forEach(x=>x.classList.remove('sel')); el.querySelectorAll('.wc').forEach(x=>x.innerHTML=''); if(was) return; s.classList.add('sel'); setAll(false);
     rl.querySelector('.wc').innerHTML=`<div class="wcard"><span class="z">${esc(t[0])}</span><span>${pyH(t[1]||'')}</span><span class="d">${esc(t[2]||(W[t[0]]||{}).de||'')}</span></div>`; Snd.word(t[0]); }); }
-RI.reader=(it,el)=>{ const tx=it.tx; el.innerHTML=head('Lesen',esc(tx.title))+`<div class="note">Tipp ein Wort an, um Aussprache und Bedeutung zu sehen. Der Pfeil spielt die Zeile aus deiner Buchaufnahme.</div>`+readerHTML(tx); readerBind(el,tx); api.cont('Gelesen, weiter'); it._auto=()=>next(); };
+RI.reader=(it,el)=>{ const tx=it.tx; el.innerHTML=head('Lesen',esc(tx.title))+`<div class="note">Tipp ein Wort an, um Aussprache und Bedeutung zu sehen. ${tx.lines[0].t?'Der Pfeil spielt die Zeile aus deiner Buchaufnahme.':'Dieser Text ist im Buch eine Tabelle oder Nachricht. Die einzelnen Zeilen liest die Stimme deines iPads, die ganze Aufnahme hörst du im Schritt davor.'}</div>`+readerHTML(tx); readerBind(el,tx); api.cont('Gelesen, weiter'); it._auto=()=>next(); };
 RI.shadow=(it,el)=>{ const tx=it.tx, l=tx.lines[it.i];
   el.innerHTML=head('Nachsprechen',`Zeile ${it.i+1} von ${tx.lines.length}`)+`<div class="show"><div class="note">${esc(l.sp||'')} ${esc(l.spd||'')}</div><div class="mid zh">${esc(lineZh(l))}</div><div class="py" style="font-size:19px">${pyH(l.tk.map(t=>t[1]||'').filter(Boolean).join(' '))}</div><div class="de">${esc(l.de)}</div><div style="display:flex;gap:12px;margin-top:12px;align-items:center">${playBtn({},true)}<button class="btn lite sm" id="slow">Langsam</button></div><div class="note">Hör zu und sprich die Zeile laut nach.</div></div>`;
-  const play=r=>Snd.seg(tx.track,l.t[0],l.t[1],$('pb'),null,r);
+  const play=r=>playLineOf(tx,l,$('pb'),null,r);
   $('pb').onclick=()=>play(1); $('slow').onclick=()=>play(0.7); Snd.later(300,()=>play(1)); api.cont('Nachgesprochen'); it._auto=()=>next(); };
 function gridSvg(s){ const m=s/2; return `<svg class="grid" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}" aria-hidden="true"><g fill="none" stroke="#E8EAF2" stroke-width="2" stroke-dasharray="8 8"><path d="M${m} 0V${s}M0 ${m}H${s}M0 0L${s} ${s}M${s} 0L0 ${s}"/></g></svg>`; }
 RI.write=(it,el)=>{ const c=it.c, outline=it.outline; const s=Math.max(240,Math.min(420,window.innerWidth-80,window.innerHeight-360));
@@ -408,7 +416,8 @@ const packCard=()=>`<div class="card"><b>Deine Pakete</b><p class="note">Texte u
 function pickPack(after){ const f=$('packFile'); f.value=''; f.onchange=async()=>{ const file=f.files[0]; if(!file) return; toast('Paket wird geladen …'); try{ const m=await importPack(file); const mu=UNITS.find(u=>u.id===m.id); toast(m.count>1?m.count+' Pakete geladen.':'Paket für Einheit '+mu.n+' geladen: '+(m.texts||[]).length+' Texte.'); if(pack()&&after) after(); else if(!R){ if(!(m.count>1)&&m.id!==U.id&&VIEW!=='buch'){ U=mu; ST.unit=U.id; save(); } render(); } }catch(e){ toast(e&&e.message||'Das Paket konnte nicht geladen werden.'); } }; f.click(); }
 function render(){ Snd.stop(); const v=$('view'); document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===VIEW));
   const n=wrongKeys().length+dueKeys().length; const d=$('ubDot'); d.hidden=!n; d.textContent=n>99?'99+':n;
-  v.innerHTML=VIEW==='lernen'?vLernen():VIEW==='ueben'?vUeben():VIEW==='videos'?vVideos():vBuch(); v.scrollTop=0;
+  v.innerHTML=VIEW==='lernen'?vLernen():VIEW==='ueben'?vUeben():VIEW==='training'?vTraining():VIEW==='videos'?vVideos():vBuch(); v.scrollTop=0;
+  if(VIEW==='training') bindTraining(v);
   if($('goNext')) $('goNext').onclick=()=>{ const s=nextSession(); if(s) startSession(s); };
   v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{ U=UNITS.find(u=>u.id===b.dataset.u)||U; ST.unit=U.id; save(); render(); });
   v.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>startSession(U.sessions.find(s=>s.id===b.dataset.s)));
@@ -423,11 +432,12 @@ function render(){ Snd.stop(); const v=$('view'); document.querySelectorAll('.na
   if($('imp2')) $('imp2').onclick=()=>pickPack();
   if($('reset')) $('reset').onclick=()=>{ if(confirm('Wirklich den ganzen Lernstand löschen? Das lässt sich nicht rückgängig machen.')){ ST={done:{},mem:{},xp:{},opt:ST.opt,v:2,unit:U.id}; save(); render(); toast('Lernstand zurückgesetzt.'); } }; }
 
+/*TRAIN*/
 // ---------------------------------------------------------------- Start
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{ VIEW=b.dataset.v; render(); });
 $('rx').onclick=()=>{ if(!R) return; if(R.i>0&&R.i<R.items.length&&!confirm('Die Sitzung abbrechen? Der Fortschritt dieser Sitzung geht verloren.')) return; closeRun(); };
 $('me').onclick=()=>{ VIEW='buch'; BTAB='paket'; render(); };
 window.addEventListener('error',e=>{ try{ localStorage.setItem('hanzi2-err',String(e.message)+' @'+(e.filename||'').split('/').pop()+':'+e.lineno); }catch(x){} });
-window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), unit:id=>{ U=UNITS.find(u=>u.id===id)||U; ST.unit=U.id; save(); render(); }, cur_unit:()=>U.id, pack, importPack, render };
+window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), unit:id=>{ U=UNITS.find(u=>u.id===id)||U; ST.unit=U.id; save(); render(); }, cur_unit:()=>U.id, pack, importPack, render, trn:{start:(m,min)=>trnStart(m,min), st:()=>TR&&{mode:TR.mode,n:TR.n,ok:TR.ok,paused:TR.paused,k:TR.cur&&(TR.cur.k||TR.cur.kind),left:trnLeft()}, tap:i=>{ if(TR&&TR.answer){ const a=TR.answer; TR.answer=null; a(i); } }, right:()=>TR&&TR.cur&&TR.cur.opts?TR.cur.opts.findIndex(o=>o.ok):-1, cmd:c=>trnCmd(c), end:()=>trnEnd()} };
 loadPacks().then(render);
 })();

@@ -108,8 +108,8 @@ def build(u, V):
     sessions.append({'id': 'ck', 'les': last, 'kind': 'check', 'title': 'Abschluss-Check', 'sub': '15 Aufgaben', 'icon': 'star'})
     used = {t for s in sents for t in s[1]} | {o for g in gaps for o in g[3]}
     ex_list = [[k, v[0], v[1]] for k, v in extra.items() if k in used or k in u.get('extra', {})]
-    for t in used:
-        assert t in D or t in extra or re.fullmatch(r'[A-Za-z0-9 ]+', t), ('Baustein ohne Wörterbucheintrag', n, t)
+    miss = sorted(t for t in used if not (t in D or t in extra or re.fullmatch(r'[A-Za-z0-9 ]+', t)))
+    assert not miss, ('Bausteine ohne Wörterbucheintrag', n, ' '.join(miss))
     return {'id': uid, 'band': 1, 'n': n, 'zh': u['zh'], 'title': u['title'], 'pages': u.get('pages', ''), 'goal': u['goal'], 'words': wl, 'gloss': u.get('gloss', {}),
             'extra': ex_list, 'chars': chars, 'patterns': patterns, 'sents': sents, 'gaps': gaps, 'picks': picks, 'sessions': sessions, 'videos': V.get('ce1-e%d' % n, [])}
 
