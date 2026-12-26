@@ -4,7 +4,7 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Buch 1 · Fassung 9';
+const VERSION='Buch 1 · Fassung 10';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -416,8 +416,7 @@ const packCard=()=>`<div class="card"><b>Deine Pakete</b><p class="note">Texte u
 function pickPack(after){ const f=$('packFile'); f.value=''; f.onchange=async()=>{ const file=f.files[0]; if(!file) return; toast('Paket wird geladen …'); try{ const m=await importPack(file); const mu=UNITS.find(u=>u.id===m.id); toast(m.count>1?m.count+' Pakete geladen.':'Paket für Einheit '+mu.n+' geladen: '+(m.texts||[]).length+' Texte.'); if(pack()&&after) after(); else if(!R){ if(!(m.count>1)&&m.id!==U.id&&VIEW!=='buch'){ U=mu; ST.unit=U.id; save(); } render(); } }catch(e){ toast(e&&e.message||'Das Paket konnte nicht geladen werden.'); } }; f.click(); }
 function render(){ Snd.stop(); const v=$('view'); document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v===VIEW));
   const n=wrongKeys().length+dueKeys().length; const d=$('ubDot'); d.hidden=!n; d.textContent=n>99?'99+':n;
-  v.innerHTML=VIEW==='lernen'?vLernen():VIEW==='ueben'?vUeben():VIEW==='training'?vTraining():VIEW==='videos'?vVideos():vBuch(); v.scrollTop=0;
-  if(VIEW==='training') bindTraining(v);
+  v.innerHTML=VIEW==='lernen'?vLernen():VIEW==='ueben'?vUeben():VIEW==='videos'?vVideos():vBuch(); v.scrollTop=0;
   if($('goNext')) $('goNext').onclick=()=>{ const s=nextSession(); if(s) startSession(s); };
   v.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{ U=UNITS.find(u=>u.id===b.dataset.u)||U; ST.unit=U.id; save(); render(); });
   v.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>startSession(U.sessions.find(s=>s.id===b.dataset.s)));
@@ -432,12 +431,11 @@ function render(){ Snd.stop(); const v=$('view'); document.querySelectorAll('.na
   if($('imp2')) $('imp2').onclick=()=>pickPack();
   if($('reset')) $('reset').onclick=()=>{ if(confirm('Wirklich den ganzen Lernstand löschen? Das lässt sich nicht rückgängig machen.')){ ST={done:{},mem:{},xp:{},opt:ST.opt,v:2,unit:U.id}; save(); render(); toast('Lernstand zurückgesetzt.'); } }; }
 
-/*TRAIN*/
 // ---------------------------------------------------------------- Start
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>{ VIEW=b.dataset.v; render(); });
 $('rx').onclick=()=>{ if(!R) return; if(R.i>0&&R.i<R.items.length&&!confirm('Die Sitzung abbrechen? Der Fortschritt dieser Sitzung geht verloren.')) return; closeRun(); };
 $('me').onclick=()=>{ VIEW='buch'; BTAB='paket'; render(); };
 window.addEventListener('error',e=>{ try{ localStorage.setItem('hanzi2-err',String(e.message)+' @'+(e.filename||'').split('/').pop()+':'+e.lineno); }catch(x){} });
-window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), unit:id=>{ U=UNITS.find(u=>u.id===id)||U; ST.unit=U.id; save(); render(); }, cur_unit:()=>U.id, pack, importPack, render, trn:{start:(m,min)=>trnStart(m,min), st:()=>TR&&{mode:TR.mode,n:TR.n,ok:TR.ok,paused:TR.paused,k:TR.cur&&(TR.cur.k||TR.cur.kind),left:trnLeft()}, tap:i=>{ if(TR&&TR.answer){ const a=TR.answer; TR.answer=null; a(i); } }, right:()=>TR&&TR.cur&&TR.cur.opts?TR.cur.opts.findIndex(o=>o.ok):-1, cmd:c=>trnCmd(c), end:()=>trnEnd()} };
+window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), unit:id=>{ U=UNITS.find(u=>u.id===id)||U; ST.unit=U.id; save(); render(); }, cur_unit:()=>U.id, pack, importPack, render };
 loadPacks().then(render);
 })();
