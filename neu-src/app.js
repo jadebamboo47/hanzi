@@ -4,7 +4,7 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Buch 1 · Fassung 6';
+const VERSION='Buch 1 · Fassung 7';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };

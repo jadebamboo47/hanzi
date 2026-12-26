@@ -107,21 +107,29 @@ function ytApi(){ if(window.YT&&window.YT.Player) return Promise.resolve(true); 
   return ytP; }
 const vCall=(f,...a)=>{ try{ return VP&&VP.p&&VP.p[f]?VP.p[f](...a):undefined; }catch(e){ return undefined; } };
 function vidShow(on,cap){ const b=$('tvid'); if(!b) return; b.classList.toggle('on',!!on); if(cap!==undefined) $('tvcap').innerHTML=cap; }
-async function vidPrep(){ TR.vids=trnVideos(); if(!TR.vids.length) return; const my=TR.tok, v=TR.vids[0], alive=()=>TR&&TR.tok===my;
+async function vidPrep(){ TR.vids=trnVideos(); if(!TR.vids.length) return; const my=TR.tok, alive=()=>TR&&TR.tok===my; let v=TR.vids[0];
   crossShow({block:'Video',kind:'Das Video wird vorbereitet'});
-  const ok=await Promise.race([ytApi(),TR.cmdP.then(()=>false)]); if(!alive()) return; if(!ok){ TR.vids=[]; toast('Videos sind gerade nicht erreichbar. Das Training läuft ohne.'); return; }
-  const org=/^http/.test(location.origin)?'&origin='+encodeURIComponent(location.origin):'';
-  $('tvbox').innerHTML=`<iframe id="tvf" src="${ytUrl(v)}&enablejsapi=1${org}" title="${esc(v.title)}" allow="autoplay; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  let no=false; const cp=TR.cmdP.then(()=>{ no=true; });
+  const ok=await Promise.race([ytApi(),cp.then(()=>false)]); if(!alive()) return; if(no){ TR.vids=[]; return; }
+  const org=/^http/.test(location.origin)?'&origin='+encodeURIComponent(location.origin):'', ttl=()=>`<b>Tippe auf das Video, dann läuft es.</b> ${esc(v.title)} `;
+  const btn=(id,t)=>` <button class="btn sm" id="${id}">${t}</button>`, wait=async(f,ms)=>{ const t=Date.now(); while(alive()&&!no&&!f()&&Date.now()-t<ms*SC()) await Promise.race([new Promise(r=>setTimeout(r,150)),cp]); };
+  $('tvbox').innerHTML=`<iframe id="tvf" src="${ytUrl(v)}${ok?'&enablejsapi=1'+org:''}" title="${esc(v.title)}" allow="autoplay; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  const start=()=>{ TR.t0=Date.now(); TR.pausedMs=0; if(TR.paused) TR.pauseAt=Date.now(); };
+  // Steuerung nicht erreichbar: Video normal zeigen, weiter geht es per Taste
+  if(!ok){ vidShow(true,ttl()+btn('tvno','Fertig, weiter')); start(); $('tvno').onclick=()=>{ no=true; }; await wait(()=>false,8*60000); if(!alive()) return; const seen=TR.vids[0]; TR.vids=[]; TR.first=seen; vidShow(false); $('tvbox').innerHTML=''; return; }
   const vp=VP={p:null,st:-1,err:0,cur:vKey(v)};
-  try{ vp.p=new YT.Player('tvf',{events:{onStateChange:e=>{ vp.st=e.data; },onError:()=>{ vp.err=1; }}}); }catch(e){ TR.vids=[]; VP=null; return; }
-  vidShow(true,'<b>Tippe einmal auf das Video.</b> Sobald es läuft, beginnt das Training, und das Video startet später von allein. <button class="btn sm" id="tvno">Ohne Videos</button>');
-  let no=false; $('tvno').onclick=()=>{ no=true; }; const cp=TR.cmdP.then(()=>{ no=true; }), t=Date.now();
-  while(alive()&&!no&&!vp.err&&vp.st!==1&&Date.now()-t<60000*SC()) await Promise.race([new Promise(r=>setTimeout(r,150)),cp]);
-  if(!alive()) return; if(no) TR.vids=[]; vCall('pauseVideo'); vidShow(false); TR.t0=Date.now(); TR.pausedMs=0; if(TR.paused) TR.pauseAt=Date.now(); }
+  try{ vp.p=new YT.Player('tvf',{events:{onStateChange:e=>{ vp.st=e.data; },onError:e=>{ vp.err=e.data||1; }}}); }catch(e){ TR.vids=[]; VP=null; vidShow(false); return; }
+  for(;;){ vidShow(true,ttl()+btn('tvno','Ohne Videos')); $('tvno').onclick=()=>{ no=true; };
+    await wait(()=>vp.err||vp.st===1,120000); if(!alive()) return;
+    if(vp.st===1&&!vp.err){ TR.live=true; start(); return; }
+    if(vp.err&&!no){ const code=vp.err; try{ localStorage.setItem('hanzi2-err','Video '+v.id+': YouTube-Fehler '+code); }catch(e){}
+      TR.vids.shift(); if(TR.vids.length){ v=TR.vids[0]; vp.err=0; vp.st=-1; vp.cur=vKey(v); vCall('cueVideoById',Object.assign({videoId:v.id,startSeconds:v.start||0},v.end?{endSeconds:v.end}:{})); continue; }
+      vidShow(true,`<b>YouTube spielt das Video hier nicht ab (Fehler ${esc(code)}).</b>`+btn('tvno','Ohne Videos starten')); $('tvno').onclick=()=>{ no=true; }; await wait(()=>false,60000); if(!alive()) return; }
+    TR.vids=[]; vidShow(false); start(); return; } }
 async function vidRun(it,g){ const v=it.v, vp=VP, left=trnLeft(), min=60000*SC();
   if(!vp||left<4*min) return; const cap=Math.min(TR.len*.25,8*min,left-2*min), t0=v.start||0; it.used=it.used||0; const from=it.pos==null?t0:it.pos;
-  Snd.stop(); vp.err=0; vp.st=-1; vidShow(true,`<b>${esc(v.title)}</b> <span>${esc(v.src)}</span>`);
-  if(vp.cur===vKey(v)&&it.pos==null&&!it.again){ vCall('seekTo',t0,true); vCall('playVideo'); } else vCall('loadVideoById',Object.assign({videoId:v.id,startSeconds:from},v.end?{endSeconds:v.end}:{})); vp.cur=vKey(v);
+  const live=TR.live; TR.live=false; Snd.stop(); vp.err=0; if(!live) vp.st=-1; vidShow(true,`<b>${esc(v.title)}</b> <span>${esc(v.src)}</span>`);
+  if(live){} else if(vp.cur===vKey(v)&&it.pos==null&&!it.again){ vCall('seekTo',t0,true); vCall('playVideo'); } else vCall('loadVideoById',Object.assign({videoId:v.id,startSeconds:from},v.end?{endSeconds:v.end}:{})); vp.cur=vKey(v);
   let run=false, idle=Date.now(), last=Date.now();
   try{ for(;;){ await g(new Promise(r=>setTimeout(r,250))); const now=Date.now(), pos=vCall('getCurrentTime')||0;
       if(vp.err) return; if(vp.st===1){ if(!run){ run=true; it.seen=true; const o=TO(); (o.vseen=o.vseen||{})[vKey(v)]=now; save(); } it.used+=now-last; idle=now; }
@@ -136,9 +144,10 @@ function afterVideo(v){ const B='Nach dem Video'; const out=v.ph.slice(0,5).map(
   return out; }
 
 // ---------------------------------------------------------------- Crosstrainer
-// Ablauf: Wörter und Sätze abrufen, Video, Stoff aus dem Video abrufen, Dialog als Rollenspiel. Dann von vorn mit dem nächsten Video.
-function crossRound(){ const c=TR.cyc=(TR.cyc||0)+1, v=(TR.vids||[]).shift(); let out=crossRecall(); if(v&&c===1&&TR.len>=20*60000) out=out.concat(crossRecall());
-  if(v) out.push({k:'video',v,block:'Video'}); return out.concat(crossDialog()); }
+// Ablauf: Video (läuft direkt nach dem Antippen), Sätze daraus, Wörter und Sätze abrufen, Dialog als Rollenspiel. Danach abrufen, zweites Video, Dialog.
+function crossRound(){ const c=TR.cyc=(TR.cyc||0)+1, v=(TR.vids||[]).shift(), vi=v?[{k:'video',v,block:'Video'}]:[]; let rec=[];
+  if(c===1&&TR.first){ rec=afterVideo(TR.first); TR.first=null; } rec=rec.concat(crossRecall());
+  return c===1?vi.concat(rec,crossDialog()):rec.concat(vi,crossDialog()); }
 function crossRecall(){ const p=TR.pool, out=[];
   const take=(arr,ptr,n)=>{ const r=[]; for(let i=0;i<n&&arr.length;i++){ r.push(arr[TR[ptr]%arr.length]); TR[ptr]++; } return r; };
   if(!TR.wq) TR.wq=byWeak(p.words,w=>'w:'+w.zh); if(!TR.sq) TR.sq=byWeak(p.sents,s=>'s:'+s.id);
@@ -189,7 +198,7 @@ function vTraining(){ const o=TO(), p=trnPool(), hasPack=!!PACKS[U.id];
       <div><div class="kind" style="margin-bottom:8px">Videos am Crosstrainer</div><div class="chips">${chip('vid',true,'Mit Videos')}${chip('vid',false,'Ohne Videos')}</div></div></div>
     <div class="grid2 trn2">
       <button class="tcard" data-trn="lauf"><span class="ic" style="background:var(--coral)">跑</span><b>Laufband</b><span>Ein Finger genügt. Zwei riesige Antwortflächen, der Ton startet von allein, nach der Antwort geht es selbst weiter. Kein Schreiben.</span><span class="btn seal sm">Starten</span></button>
-      <button class="tcard" data-trn="cross"><span class="ic" style="background:var(--jade)">听</span><b>Crosstrainer</b><span>Ganz ohne Hände. Erst Wörter und Sätze abrufen, dann ein Video, dann die Sätze daraus, zum Schluss der Dialog als Rollenspiel. Für den Ton tippst du das Video vor dem Start einmal an.</span><span class="btn seal sm">Starten</span></button>
+      <button class="tcard" data-trn="cross"><span class="ic" style="background:var(--jade)">听</span><b>Crosstrainer</b><span>Ganz ohne Hände. Zuerst ein Video, das du einmal antippst. Danach geht es von allein weiter: Sätze aus dem Video, Wörter und Sätze abrufen, Dialog als Rollenspiel.</span><span class="btn seal sm">Starten</span></button>
     </div>
     <div class="note">Der Bildschirm bleibt während des Trainings an. Mit Kopfhörern läuft der Ton über die Kopfhörer. Die Spracherkennung, die deine Antworten prüft, ist noch nicht eingebaut.</div></div>`; }
 function bindTraining(v){ v.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{ const [k,val]=b.dataset.to.split(':'); TO()[k]=k==='min'?+val:k==='de'||k==='vid'?val==='true':val; save(); render(); });
