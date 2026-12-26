@@ -493,7 +493,7 @@ window.UNITS.push({"id": "ce1-e12", "band": 1, "n": 12, "zh": "假期", "title":
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Buch 1 · Fassung 8';
+const VERSION='Buch 1 · Fassung 9';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -1015,7 +1015,7 @@ async function laufLoop(){ const my=TR.tok; let q=[];
   if(alive()) trnEnd(); }
 
 // ---------------------------------------------------------------- Crosstrainer: nur Videos, eins nach dem anderen
-// Weitergeschaltet wird ausschließlich, wenn YouTube das Ende eines gelaufenen Videos meldet, bei einem YouTube-Fehler oder per Taste.
+// Weitergeschaltet wird ausschließlich, wenn YouTube das Ende eines gelaufenen Videos meldet, bei einem YouTube-Fehler, per Taste oder nach zehn Minuten im selben Video.
 let VP=null, ytP=null;
 const vKey=v=>v.id+'@'+(v.start||0);
 function crossList(){ const seen=TO().vseen||{}, at=v=>seen[vKey(v)]||0, own=U.videos.map(v=>({v,u:U})).sort((a,b)=>at(a.v)-at(b.v)), have=new Set(own.map(x=>vKey(x.v))), rest=[];
@@ -1034,20 +1034,22 @@ async function crossLoop(){ const my=TR.tok, alive=()=>TR&&TR.tok===my, nap=ms=>
   const list=crossList(); let i=0, errs=0; const org=/^http/.test(location.origin)?'&origin='+encodeURIComponent(location.origin):'', TAP='Tippe auf das Video, damit es startet.';
   $('tvcap').innerHTML='Das Video wird geladen …'; const api=await ytApi(); if(!alive()) return;
   const frame=x=>{ $('tvbox').innerHTML=`<iframe id="tvf" src="${ytUrl(x.v)}${api?'&enablejsapi=1'+org:''}" title="${esc(x.v.title)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`; };
-  let x=list[0]; frame(x); vCap(x,TAP); TR.t0=Date.now(); TR.pausedMs=0; let ran=false, stall=Date.now();
+  let x=list[0]; frame(x); vCap(x,TAP); TR.t0=Date.now(); TR.pausedMs=0; let ran=false, stall=Date.now(), used=0, last=Date.now(), pos=0, ad=false;
   if(api){ const vp=VP={p:null,st:-1,err:0}; vp.p=new YT.Player('tvf',{events:{onStateChange:e=>{ vp.st=e.data; },onError:e=>{ vp.err=e.data||1; }}}); }
-  const load=()=>{ x=list[i%list.length]; ran=false; stall=Date.now(); if(VP){ VP.st=-1; VP.err=0; vCall('loadVideoById',vArg(x.v)); vCap(x); } else { frame(x); vCap(x,TAP); } };
+  const load=()=>{ x=list[i%list.length]; ran=false; ad=false; used=0; pos=0; stall=Date.now(); if(VP){ VP.st=-1; VP.err=0; vCall('loadVideoById',vArg(x.v)); vCap(x); } else { frame(x); vCap(x,TAP); } };
   const played=()=>{ if(ran) return; ran=true; errs=0; TR.n++; addXP(5); const o=TO(); (o.vseen=o.vseen||{})[vKey(x.v)]=Date.now(); save(); vCap(x); };
   while(alive()){ await nap(200); if(!alive()) return; const c=TR.cmd; TR.cmd=null; TR.cur={k:'video',id:x.v.id};
     if(c==='pause') vCall('pauseVideo'); else if(c==='resume') vCall('playVideo');
     else if(c==='replay'){ if(VP) load(); else frame(x); }
     else if(c==='skip'){ i++; load(); }
-    if(!VP||TR.paused) continue;
-    if(VP.st===1) played();
+    const now=Date.now(), dt=now-last; last=now; if(!VP||TR.paused) continue;
+    if(VP.st===1){ if(ad){ ad=false; vCap(x); } played(); used+=dt; }
+    // Werbung: YouTube meldet „nicht gestartet“, die Zeit läuft aber
+    if(VP.st===-1){ const t=vCall('getCurrentTime')||0; if(t>pos+.05&&pos>0&&!ad){ ad=true; stall=Infinity; vCap(x,'Werbung von YouTube, das Video kommt gleich.'); } pos=t; }
     if(VP.err){ const code=VP.err; errs++; try{ localStorage.setItem('hanzi2-err','Video '+x.v.id+': YouTube-Fehler '+code); }catch(e){}
       if(errs>=3){ VP.err=0; vCap(x,`YouTube spielt die Videos hier nicht ab (Fehler ${esc(code)}). Mit „Weiter“ versuchst du das nächste.`); errs=0; stall=Infinity; continue; }
       i++; load(); continue; }
-    if(ran&&VP.st===0){ if(trnLeft()<=0) break; i++; load(); continue; }
+    if(ran&&(VP.st===0||used>=600000*SC())){ if(trnLeft()<=0) break; i++; load(); continue; }
     if(!ran&&Date.now()-stall>5000*SC()+200){ vCap(x,TAP); stall=Infinity; } }
   if(alive()) trnEnd(); }
 
