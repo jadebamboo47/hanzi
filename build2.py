@@ -13,3 +13,5 @@ for k, v in parts.items():
 (R / 'neu/index.html').write_text(s, encoding='utf-8')
 (R / 'neu/manifest.webmanifest').write_text('{"name":"汉字 · China entdecken (neu)","short_name":"汉字 neu","start_url":"./","scope":"./","display":"standalone","background_color":"#F4F5FA","theme_color":"#F4F5FA","icons":[{"src":"../icon-192.png","sizes":"192x192","type":"image/png"},{"src":"../icon-512.png","sizes":"512x512","type":"image/png"}]}', encoding='utf-8')
 print('neu/index.html gebaut:', len(s), 'Zeichen')
+import re
+(R / 'neu/version.txt').write_text(re.search(r'Fassung (\d+)', rd('neu-src/app.js')).group(1), encoding='utf-8')

@@ -4,7 +4,7 @@
 // 汉字 · neue App (Mustereinheit). Ein Weg pro Lektion, ein Lernstand, eine Tonquelle.
 // Buchtexte und Buchaufnahmen kommen nur aus dem privaten Paket (IndexedDB), nie aus diesem Code.
 // =====================================================================================
-const VERSION='Buch 1 · Fassung 10';
+const VERSION='Buch 1 · Fassung 11';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const shuf=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
@@ -437,5 +437,10 @@ $('rx').onclick=()=>{ if(!R) return; if(R.i>0&&R.i<R.items.length&&!confirm('Die
 $('me').onclick=()=>{ VIEW='buch'; BTAB='paket'; render(); };
 window.addEventListener('error',e=>{ try{ localStorage.setItem('hanzi2-err',String(e.message)+' @'+(e.filename||'').split('/').pop()+':'+e.lineno); }catch(x){} });
 window.__hz={ audio:A, snd:Snd, files:wordFiles, cur:()=>R&&R.items[R.i], run:()=>R, auto:ok=>{ const it=R&&R.items[R.i]; if(it&&it._auto) it._auto(ok!==false); }, next, st:()=>ST, start:id=>startSession(U.sessions.find(s=>s.id===id)), unit:id=>{ U=UNITS.find(u=>u.id===id)||U; ST.unit=U.id; save(); render(); }, cur_unit:()=>U.id, pack, importPack, render };
+// Selbst aktualisieren: Safari hält die Seite am Home-Bildschirm fest. Nie mitten in einer Sitzung.
+async function selfUpdate(){ try{ if(R||navigator.onLine===false||!/^http/.test(location.protocol)) return; const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'}); if(!r.ok) return; const v=(await r.text()).trim();
+  if(!/^\d+$/.test(v)||+v<=+VERSION.match(/\d+$/)[0]||sessionStorage.getItem('hanzi2-upd')===v) return; sessionStorage.setItem('hanzi2-upd',v);
+  await fetch(location.pathname,{cache:'reload'}); if(!R) location.replace(location.pathname+'?v='+v); }catch(e){} }
+selfUpdate(); document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') selfUpdate(); });
 loadPacks().then(render);
 })();
